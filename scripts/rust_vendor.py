@@ -82,6 +82,20 @@ def drop_binary_test_data():
     return dropped
 
 
+def git_licences():
+    """cargo vendor copies a git dependency's crate folder only, and a repository of several crates keeps its licence files at its root: each such
+    crate takes them from the checkout cargo vendor read (the same commit), so its folder carries the licence it is under"""
+    home = Path(os.environ.get('CARGO_HOME') or Path.home() / '.cargo')
+    lock = (REPO / 'crates/Cargo.lock').read_text(encoding='utf-8')
+    for name, version, sha in re.findall(r'(?m)^name = "([^"]+)"\nversion = "([^"]+)"\nsource = "git\+[^#"]+#([0-9a-f]{40})"$', lock):
+        crate = VENDOR / f'{name}-{version}'
+        if not crate.is_dir() or has_licence(crate): continue
+        root = next(iter(sorted(home.glob(f'git/checkouts/*/{sha[:7]}'))), None)
+        if root is None: print(f'{name} {version}: no cargo checkout of {sha[:7]} to take its licence files from', file=sys.stderr)
+        for f in sorted(root.iterdir()) if root else []:
+            if f.is_file() and re.match(r'(LICEN[CS]E|COPYING|NOTICE)', f.name, re.I): (crate / f.name).write_bytes(f.read_bytes())
+
+
 def main(argv):
     if argv[1:] == ['--check']:
         found = faults()
@@ -94,6 +108,7 @@ def main(argv):
     # crates/.cargo/config.toml reads the dependencies from the vendor folder offline; cargo vendor ignores the first and must fetch
     subprocess.run(['cargo', 'vendor', '--locked', '--versioned-dirs', str(VENDOR)], cwd=REPO / 'crates', check=True, stdout=subprocess.DEVNULL,
                    env={**os.environ, 'CARGO_NET_OFFLINE': 'false'})
+    git_licences()
     dropped = drop_binary_test_data()
     with open(VENDOR / 'README.md', 'w', encoding='utf-8', newline='\n') as f:
         f.write(listing())

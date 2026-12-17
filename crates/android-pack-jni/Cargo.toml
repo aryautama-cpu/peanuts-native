@@ -13,6 +13,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 jni-sys.workspace = true
+pnk.workspace = true
+pnk-format.workspace = true
+
+[dev-dependencies]
+# examples/pnk_ops_json.rs signs its test kits with made-up keys
+ed25519-dalek.workspace = true
 
 # The app loads this library with System.loadLibrary (dlopen), and bionic refuses a dlopened library with static TLS (initial-exec). A dependency that
 # keeps thread-local state in C, such as an allocator (mimalloc: the feature local_dynamic_tls), has to be built for dynamic TLS. Android's own allocator

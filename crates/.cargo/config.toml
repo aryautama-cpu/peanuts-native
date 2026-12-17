@@ -2,6 +2,12 @@
 [source.crates-io]
 replace-with = "vendored-sources"
 
+# pnk-crates, a git dependency (crates/Cargo.toml), from the same folder
+[source."git+https://github.com/davdxpx/pnk-crates?rev=b4abba57b33275022ee63c7e8bbc15de81339eca"]
+git = "https://github.com/davdxpx/pnk-crates"
+rev = "b4abba57b33275022ee63c7e8bbc15de81339eca"
+replace-with = "vendored-sources"
+
 [source.vendored-sources]
 directory = "../third_party/rust-vendor"
 

@@ -9,7 +9,7 @@ C code they meet one step at a time. Every APK carries the Rust library, so buil
 |---|---|
 | `crates/Cargo.toml` | The workspace: its members, and what every crate shares (edition 2024, Rust 1.85 or newer, GPL-3.0-or-later, the version) |
 | `crates/Cargo.lock` | The exact version of every dependency. Builds use `--locked`, so a change to it is part of the pull request that needs it |
-| `crates/android-pack-jni/` | `libpeanuts_pack.so`, the app's Rust library. `dev.peanuts.build.PnkNative` loads it; it exports its version and the calls that read, check and install `.pnk` build kits (`PnkImporter`) |
+| `crates/android-pack-jni/` | `libpeanuts_pack.so`, the app's Rust library. `dev.peanuts.build.PnkNative` loads it; it exports its version and the calls that read, check and install `.pnk` build kits (`PnkImporter`, [pnk-kits.md](pnk-kits.md)) |
 
 A new crate is a folder under `crates/` and a line in the workspace's `members`. A crate the APK takes comes with its Gradle step in the
 same pull request ([In the APK](#in-the-apk)).
@@ -56,7 +56,7 @@ A crate's dependencies are in the repository, in `third_party/rust-vendor/`, as 
 nothing. `crates/.cargo/config.toml` points cargo there for crates.io and keeps it offline, and every build uses `--locked`. Each
 dependency is its crates.io release, unmodified, in a folder of its own name and version with its licence files;
 `third_party/rust-vendor/README.md` lists them with their licences. One dependency comes from git instead: the `pnk` crates of
-[pnk-crates](https://github.com/davdxpx/pnk-crates) (the `.pnk` kit format), at the commit `crates/Cargo.toml` names. It is vendored the same
+[pnk-crates](https://github.com/davdxpx/pnk-crates) (the `.pnk` kit format, [pnk-kits.md](pnk-kits.md)), at the commit `crates/Cargo.toml` names. It is vendored the same
 way, and `crates/.cargo/config.toml` points its git source at the folder too; its crates take the repository's licence files, which cargo
 vendor leaves at the repository's root.
 

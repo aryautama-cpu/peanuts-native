@@ -28,6 +28,7 @@ Everything here was learned on Diablo II: Resurrected (SDK ~12, NVN 53, the orig
 | Work on one game, or a change to its profile | its note, `games/<id>/README.md`, then [games/README.md](../../games/README.md) for the keys |
 | Another title | `scripts/build_ipa_from_nsp.py` on its dump folder (survey: `<dump folder>/<title ID>_survey/survey.md`), then the pages above |
 | Packing, building, the launcher, GPU drivers | [app/README.md](../../app/README.md); the upstream tools in [peanuts-docs/development/development.md](../development/development.md) |
+| A `.pnk` build kit: its import, checks, trust tier or controller layouts | [peanuts-docs/development/pnk-kits.md](../development/pnk-kits.md) |
 | Checking a change before a pull request | [06-dev-loop.md](06-dev-loop.md) |
 
 ## Ground rules

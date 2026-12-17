@@ -4,6 +4,7 @@ A game's build kit is what the app needs to build that one game: its profile's t
 `shader_pairs.tsv`, `game.tsv` and the rest) and its play files (`profiles/<title ID>.profile.bin`, `.seed`, `.programs`). Most of the APK
 used to be these tables, for every game, whether the player had the game or not. A kit is data only: code (a profile's `patches.py`) stays in
 the APK, its patch tables as data rows (`patches.tsv`) come with the kit, and the app fetches nothing before the player allows it ([Trust](#trust)).
+A `.pnk` file is a build kit in another form: one file that a player imports, with its own manifest and signature ([pnk-kits.md](pnk-kits.md)).
 
 Build kits are developed by [@davdxpx](https://github.com/davdxpx), and every kit says so in its zip comment.
 
@@ -420,7 +421,7 @@ deletes and writes nothing.
   "Not checked": builds of the game use it and say so, no fix is asked about meanwhile, and Settings › App › Build kits stops using it.
   With **Allow unsigned build kits** on, such a file is an [unsigned kit](#unsigned-kits) instead: checked as one, and used only after the player's yes.
   Such a file is read with limits (a zip bomb): at most 256 MB unpacked, and at most 16 MB for each file it compares (`kit.tsv`, `game.tsv`,
-  play files). The largest kit unpacks to 26 MB today.
+  play files). The largest kit unpacks to 26 MB today. A `.pnk` file goes to the `.pnk` import instead ([pnk-kits.md, In the app](pnk-kits.md#in-the-app)).
 - Placing a kit replaces the game's folder of the unpacked tools only when the kit has the game's `game.tsv`, and keeps its `patches.py`.
 - The cache is `files/peanuts/kits/<sha256>.zip`. After an app update, kits no manifest of the new version names are removed.
 - **A pack made on a computer** (`scripts/peanuts_build.py`) gets `<pack>/kit/pairs.bin` from the checkout's tables, with the same rule, so

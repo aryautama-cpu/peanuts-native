@@ -14,6 +14,7 @@ Building, testing and changing the app, its games and its kits. How a change get
 | [game-lane.md](game-lane.md) | The game lane: how a pull request that changes one game's files only is labelled, checked and landed |
 | [FPS-METHODS.md](FPS-METHODS.md) | The methods games with FPS support use, and which profile rows each takes |
 | [BUILD-KITS.md](BUILD-KITS.md) | Build kits and mod kits: what a kit holds, its versions, signing, and making and checking kits |
+| [pnk-kits.md](pnk-kits.md) | `.pnk` build kits: one file a player imports, its checks and trust tiers, what the app does with it, the controller layouts it brings |
 | [release-and-kits.md](release-and-kits.md) | What the maintainer runs for a release: prewarm seeds, the checks of the APK, the kits' commands, the rules of the mod catalogue |
 | [shader-chain.md](shader-chain.md) | Changing a shader chain tool: the procedure, the byte comparison, the shader impact report |
 | [BUILDER.md](BUILDER.md) | Building a game on a computer: Peanuts Native Builder on Windows, the script on macOS and Linux |

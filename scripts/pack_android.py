@@ -1451,6 +1451,8 @@ def main():
     ap.add_argument('--code-only', action='store_true', help='only rewrite the modules (the phone\'s rewrite step): pack.tsv, game.tsv and the shaders stay as they are')
     ap.add_argument('--keep-code', action='store_true', help='do not rewrite: the pack\'s modules must be there with their key files (the phone\'s pack step)')
     ap.add_argument('--made-by', help='who makes this pack, written as its made_by row (the phone\'s pack step: "app <version>"; the launcher then updates the pack\'s code by itself when only the tools changed)')
+    ap.add_argument('--own-profile', action='store_true', help='write the generic host\'s profile.bin from the game\'s game.tsv beside the pack, as for a modded build: '
+                    'a game a .pnk build kit brings or changes (dev.peanuts.build.PnkStore.placeForPack wrote that game.tsv; the APK\'s profile asset is not the kit\'s)')
     ap.add_argument('--in-process', action='store_true', help='run the rewriter in this process, no subprocesses (the phone\'s packer); the shader library must be current or left out')
     # code mods (DESIGN-MODS.md), a modded variant build (dev.peanuts.build.ModdedBuild composes these from ModBuild.Plan). None given: this
     # function behaves exactly as before - no mod ever changes a normal pack's modules, sources or build.
@@ -1548,7 +1550,7 @@ def main():
         # The same for a variant of a title that has memory numbers for its builds with mods (mod_memory.tsv, which profile-modules reads), whatever its mods
         # do: only a build that adds a module was given them. A variant that needs no profile of its own keeps none that an earlier build of it left.
         modded = bool(mod_exefs or mod_patches_by_name)
-        own_profile = mods != dump_modules(g, exe) or modded and mod_memory_rows(f'{app:016X}')
+        own_profile = a.own_profile or mods != dump_modules(g, exe) or modded and mod_memory_rows(f'{app:016X}')
         if modded and not own_profile: (out / 'profile.bin').unlink(missing_ok=True)
         if own_profile:
             gen = REPO / 'engine/peanuts/profile/gen_runtime_profile.py'
@@ -1558,7 +1560,7 @@ def main():
             else:
                 with open(gen_log, 'w') as f: rc = subprocess.call([sys.executable, str(gen), *gen_args], stdout=f, stderr=subprocess.STDOUT)
             if rc: raise Error(f'gen_runtime_profile.py profile-modules failed (exit {rc}); see {gen_log}')
-            print(f'mod: wrote {profile_bin} with modules {" ".join(mods)} (the generic host\'s profile for this variant)', flush=True)
+            print(f'{"kit" if a.own_profile and not modded else "mod"}: wrote {profile_bin} with modules {" ".join(mods)} (the generic host\'s profile for this variant)', flush=True)
         print(f'{app:016X} {g.get("name", "?")} version {ver}: {vdir}', flush=True)
         for m, known in unregistered(g, ids).items(): print(f'[RED] {m} build {ids[m]} is none of the profile\'s builds ({", ".join(known)}): build-gated cuts do not apply')
         guest_vulkan_main(g, ids.get('main'))   # a version a guest Vulkan game cannot play stops here, before the rewrite (#2184)

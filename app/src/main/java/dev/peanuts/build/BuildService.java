@@ -1248,10 +1248,16 @@ public final class BuildService extends Service {
     private void stepKit(BuildRequest r) throws IOException {
         if (!Kits.remote()) return;
         progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit");
-        Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
+        try {
+            Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
+        } catch (IOException e) {   // an installed .pnk kit is the game's build kit when the releases have none (PnkStore.placeForPack, in the packer)
+            if (PnkStore.installedMeta(this, r.titleId) == null) throw e;
+            log("build kit: none downloaded (" + e.getMessage() + "): the installed .pnk kit of " + r.titleId + " builds the game");
+        }
         // the kits of the game's other programs (Kits.programs), now, while downloads are allowed: program n's build runs after this one in the packer's
         // process, which asks no one. One that cannot be had now is logged; that program's build gets it then, or says why it cannot
         for (String id : Kits.programs(this, r.titleId)) {
+            if (PnkStore.installedMeta(this, id) != null) { log("build kit: program " + id + ": its installed .pnk kit"); continue; }
             String program = name + " (program " + (Long.parseUnsignedLong(id, 16) & 0xF) + ", " + id + ")";
             try { Kits.fetch(this, id, program, (done, total) -> { }, this::log); }
             catch (IOException e) { log("build kit: " + program + ": not downloaded now: " + e.getMessage()); }

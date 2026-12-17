@@ -29,12 +29,37 @@ import java.io.*;
 public class Context {
     public File files, assets;
     public File getFilesDir() { return files; }
+    public File getCacheDir() { return files; }
     public Context getAssets() { return this; }
     public Context getApplicationContext() { return this; }
     public InputStream open(String path) throws IOException { return new FileInputStream(new File(assets, path)); }
 }''',
     'dev/peanuts/app/BuildConfig.java': '''package dev.peanuts.app;
 public final class BuildConfig { public static final String NX_KITS = "bundled", VERSION_NAME = "0.1.11", NX_KITS_KEY = "key", NX_PROFILES = "", NX_DMSH_VK_CHAIN = ""; public static final boolean NX_MOD_KITS = true; }''',
+    'org/json/JSONException.java': '''package org.json;
+public class JSONException extends Exception { public JSONException(String m) { super(m); } }''',
+    'org/json/JSONArray.java': '''package org.json;
+public class JSONArray { public int length() { return 0; } public String getString(int i) throws JSONException { return ""; } public JSONObject getJSONObject(int i) throws JSONException { return new JSONObject(); } }''',
+    'org/json/JSONObject.java': '''package org.json;
+import java.util.*;
+public class JSONObject {
+    public static final Object NULL = new Object();
+    public JSONObject() {}
+    public JSONObject(String s) throws JSONException {}
+    public JSONObject put(String k, Object v) throws JSONException { return this; }
+    public boolean has(String k) { return false; }
+    public boolean isNull(String k) { return true; }
+    public Iterator<String> keys() { return Collections.emptyIterator(); }
+    public String getString(String k) throws JSONException { return ""; }
+    public String optString(String k, String d) { return d; }
+    public int getInt(String k) throws JSONException { return 0; }
+    public int optInt(String k, int d) { return d; }
+    public long optLong(String k, long d) { return d; }
+    public boolean optBoolean(String k, boolean d) { return d; }
+    public JSONObject getJSONObject(String k) throws JSONException { return this; }
+    public JSONObject optJSONObject(String k) { return null; }
+    public JSONArray optJSONArray(String k) { return null; }
+}''',
 }
 
 
@@ -60,7 +85,7 @@ class Jvm(unittest.TestCase):
             d = Path(t)
             kits.mod_build(REPO, d / 'assets/kits/mods')
             (d / 'files').mkdir()
-            srcs = [d / 'src' / n for n in STUBS] + [JAVA / 'build' / f'{n}.java' for n in ('Kits', 'ModKits', 'KitNotes', 'BuildListener', 'BuildLogBundle', 'BuildLog', 'ProfilePairs')]
+            srcs = [d / 'src' / n for n in STUBS] + [JAVA / 'build' / f'{n}.java' for n in ('Kits', 'ModKits', 'KitNotes', 'BuildListener', 'BuildLogBundle', 'BuildLog', 'ProfilePairs', 'PnkStore', 'PnkImporter', 'PnkNative')]
             srcs += [JAVA / 'mods' / f'{n}.java' for n in ('ModPort', 'PortInstall', 'ModStore', 'Bflan', 'Bflyt', 'Bntx', 'Msbt', 'Sarc')] + [TEST / 'build/ModKitsJvmTest.java']
             compile_and_run(self, d, srcs, 'dev.peanuts.build.ModKitsJvmTest', d / 'assets', d / 'files', lint=())
 

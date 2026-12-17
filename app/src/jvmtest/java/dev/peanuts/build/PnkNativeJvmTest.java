@@ -13,6 +13,8 @@ public final class PnkNativeJvmTest {
         try { PnkNative.version(); } catch (UnsatisfiedLinkError e) { threw = true; }
         check(threw, "no library: version() throws too");
         check(PnkNative.logLine().startsWith("[RED] rust: libpeanuts_pack.so is missing"), "the game's log gets a [RED] line");
+        for (String json : new String[] {PnkNative.probeKit("a.pnk"), PnkNative.installKit("a.pnk", "d", false), PnkNative.compileProfile("r", "o"), PnkNative.diffKitImpact("a.pnk", "d")})
+            check(json.startsWith("{\"ok\":false,\"code\":\"native_unavailable\",\"error\":\"libpeanuts_pack.so is missing") && json.endsWith("\"}"), "a kit call without the library answers its error as JSON: " + json);
         System.out.println("ok");
     }
 }

@@ -34,6 +34,7 @@ public class Context {
     public PackageManager getPackageManager() { return pm; }
     public String getPackageName() { return "test"; }
     public File getFilesDir() { return new File("private"); }
+    public File getCacheDir() { return new File("private/cache"); }
     public Context getAssets() { return this; }
     public Context getApplicationContext() { return this; }
     public InputStream open(String path) throws IOException {
@@ -68,6 +69,30 @@ public class AssetFileDescriptor implements Closeable {
 }''',
             'dev/peanuts/app/BuildConfig.java': '''package dev.peanuts.app;
 public class BuildConfig { public static boolean NX_GENERIC_HOST = true; public static String NX_KITS = "bundled", VERSION_NAME = "0.1.10", NX_KITS_KEY = "", NX_PROFILES = "", NX_DMSH_VK_CHAIN = ""; public static boolean NX_MOD_KITS = true; }''',
+            'org/json/JSONException.java': '''package org.json;
+public class JSONException extends Exception { public JSONException(String m) { super(m); } }''',
+            'org/json/JSONArray.java': '''package org.json;
+public class JSONArray { public int length() { return 0; } public String getString(int i) throws JSONException { return ""; } public JSONObject getJSONObject(int i) throws JSONException { return new JSONObject(); } }''',
+            'org/json/JSONObject.java': '''package org.json;
+import java.util.*;
+public class JSONObject {
+    public static final Object NULL = new Object();
+    public JSONObject() {}
+    public JSONObject(String s) throws JSONException {}
+    public JSONObject put(String k, Object v) throws JSONException { return this; }
+    public boolean has(String k) { return false; }
+    public boolean isNull(String k) { return true; }
+    public Iterator<String> keys() { return Collections.emptyIterator(); }
+    public String getString(String k) throws JSONException { return ""; }
+    public String optString(String k, String d) { return d; }
+    public int getInt(String k) throws JSONException { return 0; }
+    public int optInt(String k, int d) { return d; }
+    public long optLong(String k, long d) { return d; }
+    public boolean optBoolean(String k, boolean d) { return d; }
+    public JSONObject getJSONObject(String k) throws JSONException { return this; }
+    public JSONObject optJSONObject(String k) { return null; }
+    public JSONArray optJSONArray(String k) { return null; }
+}''',
             'Check.java': '''import android.content.Context;
 import dev.peanuts.build.GenericProfile;
 import dev.peanuts.app.BuildConfig;
@@ -186,7 +211,7 @@ public class Check {
             (work / 'expected.manifest').write_bytes(bytes.fromhex('00000000000000aa' '00000000000000cc') + bytes(32) + bytes([2, 0, 0, 0, 1, 0, 0, 0]) + bytes(8))
             (work / 'expected.pairs').write_bytes(bytes.fromhex('00000000000000aa00000000000000bb' '00000000000000bb00000000000000aa'))
             build = ROOT / 'app/src/main/java/dev/peanuts/build'
-            subprocess.run(['javac', '-d', '.', *sources, *(build / n for n in ('GenericProfile.java', 'ProfilePairs.java', 'ProfileManifest.java', 'Kits.java', 'ModKits.java', 'KitNotes.java', 'BuildListener.java', 'BuildLogBundle.java', 'BuildLog.java')),
+            subprocess.run(['javac', '-d', '.', *sources, *(build / n for n in ('GenericProfile.java', 'ProfilePairs.java', 'ProfileManifest.java', 'Kits.java', 'ModKits.java', 'KitNotes.java', 'BuildListener.java', 'BuildLogBundle.java', 'BuildLog.java', 'PnkStore.java', 'PnkImporter.java', 'PnkNative.java')),
                             *(build.parent / 'mods' / n for n in ('ModPort.java', 'PortInstall.java', 'ModStore.java', 'Bflan.java', 'Bflyt.java', 'Bntx.java', 'Msbt.java', 'Sarc.java'))], cwd=work, check=True)
             subprocess.run(['java', '-ea', 'Check'], cwd=work, check=True)
 

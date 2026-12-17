@@ -193,7 +193,7 @@ public final class Kits {
      * version in place of the APK's: a fix release can add a game version (a new build row in game.tsv) or change what Home and the sheet show of a game,
      * with no app update. A row of a game the APK lacks adds that game after the APK's own (C4: a build kit adds a game), but only a data-only one (addProblem):
      * a game whose profile has code (patches.py) comes only with an APK. Read once a process (Profile caches it), so a newer index counts from the next start.
-     * A bundled APK, or no fetched index: the APK's table as it is. The index file is kept only when the releases' key signed it (refresh)
+     * A bundled APK, or no fetched index: the APK's table as it is, with the games installed .pnk kits add (PnkStore.overlayIndex). The index file is kept only when the releases' key signed it (refresh)
      */
     public static String index(String apkTable) { return index(apkTable, true); }
 
@@ -202,14 +202,17 @@ public final class Kits {
      * again without them when the merged table cannot be parsed, so an unsigned kit's row never costs the signed ones
      */
     public static String index(String apkTable, boolean unsignedToo) {
-        if (!remote() || app == null) return apkTable;
+        if (app == null) return apkTable;
         String t = apkTable;
-        File f = new File(dir(app), INDEX);
-        if (f.isFile()) {
-            try { t = overlay(apkTable, new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), BuildConfig.VERSION_NAME, NOT_ADDED::put); }
-            catch (IOException e) { t = apkTable; }
+        if (remote()) {
+            File f = new File(dir(app), INDEX);
+            if (f.isFile()) {
+                try { t = overlay(apkTable, new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), BuildConfig.VERSION_NAME, NOT_ADDED::put); }
+                catch (IOException e) { t = apkTable; }
+            }
+            if (unsignedToo) t = unsignedRows(app, t, apkTable, NOT_ADDED::put);
         }
-        return unsignedToo ? unsignedRows(app, t, apkTable, NOT_ADDED::put) : t;
+        return PnkStore.overlayIndex(PnkStore.dir(app), t, Kits::rowParses);   // the games installed .pnk kits add, in every APK
     }
 
     /** Games the index in hand names and does not add (addProblem), with why: Profile.missing says it to the player */

@@ -21,6 +21,7 @@ public class Context {
     public static byte[] baked, bakedHistory, bakedTables;
     public File files;
     public File getFilesDir() { return files; }
+    public File getCacheDir() { return files; }
     public Context getAssets() { return this; }
     public Context getApplicationContext() { return this; }
     public InputStream open(String path) throws IOException {
@@ -32,6 +33,30 @@ public class Context {
 }''',
     'dev/peanuts/app/BuildConfig.java': '''package dev.peanuts.app;
 public final class BuildConfig { public static final String NX_KITS = "remote", VERSION_NAME = "0.1.10", NX_KITS_KEY = "", NX_PROFILES = "", NX_DMSH_VK_CHAIN = "0123456789ab"; public static final boolean NX_MOD_KITS = true; }''',
+    'org/json/JSONException.java': '''package org.json;
+public class JSONException extends Exception { public JSONException(String m) { super(m); } }''',
+    'org/json/JSONArray.java': '''package org.json;
+public class JSONArray { public int length() { return 0; } public String getString(int i) throws JSONException { return ""; } public JSONObject getJSONObject(int i) throws JSONException { return new JSONObject(); } }''',
+    'org/json/JSONObject.java': '''package org.json;
+import java.util.*;
+public class JSONObject {
+    public static final Object NULL = new Object();
+    public JSONObject() {}
+    public JSONObject(String s) throws JSONException {}
+    public JSONObject put(String k, Object v) throws JSONException { return this; }
+    public boolean has(String k) { return false; }
+    public boolean isNull(String k) { return true; }
+    public Iterator<String> keys() { return Collections.emptyIterator(); }
+    public String getString(String k) throws JSONException { return ""; }
+    public String optString(String k, String d) { return d; }
+    public int getInt(String k) throws JSONException { return 0; }
+    public int optInt(String k, int d) { return d; }
+    public long optLong(String k, long d) { return d; }
+    public boolean optBoolean(String k, boolean d) { return d; }
+    public JSONObject getJSONObject(String k) throws JSONException { return this; }
+    public JSONObject optJSONObject(String k) { return null; }
+    public JSONArray optJSONArray(String k) { return null; }
+}''',
 }
 
 
@@ -47,7 +72,7 @@ class KitsJvm(unittest.TestCase):
             for name, code in STUBS.items():
                 (d / 'src' / name).parent.mkdir(parents=True, exist_ok=True)
                 (d / 'src' / name).write_text(code)
-            src = [d / 'src' / n for n in STUBS] + [BUILD / n for n in ('Kits.java', 'ModKits.java', 'KitNotes.java', 'BuildListener.java', 'BuildLogBundle.java', 'BuildLog.java', 'ProfilePairs.java')]
+            src = [d / 'src' / n for n in STUBS] + [BUILD / n for n in ('Kits.java', 'ModKits.java', 'KitNotes.java', 'BuildListener.java', 'BuildLogBundle.java', 'BuildLog.java', 'ProfilePairs.java', 'PnkStore.java', 'PnkImporter.java', 'PnkNative.java')]
             src += [BUILD.parent / 'mods' / n for n in ('ModPort.java', 'PortInstall.java', 'ModStore.java', 'Bflan.java', 'Bflyt.java', 'Bntx.java', 'Msbt.java', 'Sarc.java')]
             src.append(APP / 'src/jvmtest/java/dev/peanuts/build/KitsJvmTest.java')
             c = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', str(d / 'classes')] + [str(s) for s in src], capture_output=True, text=True)

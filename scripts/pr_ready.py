@@ -123,7 +123,7 @@ CHARS = {chr(0x2014): 'an em dash', chr(0x2013): 'an en dash', chr(0xB7): 'a mid
 VENDORED = re.compile(r'^third_party/')   # libraries imported as their upstream release: their text stays byte for byte, so the text rule skips them
 # the folders of third_party/ a pull request may add or change files in: each holds a library vendored as released, and one with a <NAME>.sha256 manifest
 # (mistel/MISTEL.sha256, zerofg/ZEROFG.sha256) only as its manifest lists it (vendored_mismatch). Anything else under third_party/ is a version bump the maintainer makes
-VENDORED_FOLDERS = ('third_party/mbedtls/', 'third_party/mistel/', 'third_party/zerofg/')
+VENDORED_FOLDERS = ('third_party/mbedtls/', 'third_party/mistel/', 'third_party/rust-vendor/', 'third_party/zerofg/')
 THIRD_PARTY_INDEX = 'third_party/README.md'   # our own index of third_party/, one row per folder (tests/test_third_party_notices.py): a change is a warning
 BIG = 1000
 GENERATED_TABLE = re.compile(r'^games/[^/]+/(?!game\.tsv$)[^/]+\.tsv$')   # shader tables the tools write: not counted in the size

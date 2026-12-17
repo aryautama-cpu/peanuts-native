@@ -12,3 +12,5 @@ peanuts-docs/images/gallery.tsv merge=union
 third_party/mistel/** linguist-generated=true
 # ZeroFG, vendored unmodified (third_party/zerofg/PEANUTS.md): the same
 third_party/zerofg/** linguist-generated=true
+# The Rust crates' dependencies as cargo vendor writes them (third_party/rust-vendor/README.md, scripts/rust_vendor.py): folded away likewise
+third_party/rust-vendor/** linguist-generated=true

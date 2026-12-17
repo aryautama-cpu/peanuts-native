@@ -1,0 +1,9 @@
+# The crates' dependencies come from third_party/rust-vendor, which the repository carries: a build downloads nothing (peanuts-docs/development/rust.md)
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "../third_party/rust-vendor"
+
+[net]
+offline = true

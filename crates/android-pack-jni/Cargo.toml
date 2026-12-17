@@ -1,0 +1,20 @@
+[package]
+name = "android-pack-jni"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The app's Rust library, libpeanuts_pack.so (dev.peanuts.build.PnkNative)"
+publish = false
+
+[lib]
+name = "peanuts_pack"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni-sys.workspace = true
+
+# The app loads this library with System.loadLibrary (dlopen), and bionic refuses a dlopened library with static TLS (initial-exec). A dependency that
+# keeps thread-local state in C, such as an allocator (mimalloc: the feature local_dynamic_tls), has to be built for dynamic TLS. Android's own allocator
+# (scudo) takes a lock and atomics per allocation, which costs much on code that makes many small allocations from several threads; such code may then
+# bring its allocator here, under [target.'cfg(target_os = "android")'.dependencies].

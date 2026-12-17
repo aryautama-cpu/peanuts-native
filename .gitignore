@@ -17,6 +17,9 @@ packer/dmsh_xlate/bin/
 third_party/ryujinx/**/obj/
 third_party/ryujinx/**/bin/
 
+# cargo's output when it runs in crates/ without --target-dir (the APK's Rust step builds under app/build/nxrust)
+/crates/target/
+
 # The importer build (peanuts_build.py makes it with cmake: objects and the nximport_cli binary, not committed)
 /.build/
 .DS_Store

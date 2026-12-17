@@ -1,0 +1,18 @@
+# The Rust workspace (peanuts-docs/development/rust.md): the app's Rust code, built into every APK.
+[workspace]
+resolver = "2"
+members = ["android-pack-jni"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+version = "0.1.0"
+
+[workspace.dependencies]
+jni-sys = "0.4"
+
+[profile.release]
+lto = true
+opt-level = 3
+strip = true

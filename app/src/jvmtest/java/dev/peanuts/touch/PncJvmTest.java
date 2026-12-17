@@ -118,6 +118,38 @@ public final class PncJvmTest {
             check(json.contains("\"opacity\": 0.55") && !json.contains("0.5500000"), "a float is written by its short form");
             check(in.whole && !in.screensOnly && in.layout.write().equals(drawn.write()), "the layout for all games");
             check(in.settings.equals(out.settings) && in.settings.get("grid_size").equals(24) && !in.settings.containsKey("pair"), "the settings: " + in.settings);
+
+            // ---- a build kit's ux/controls.pnc (forGame): only its game's part, never the layout, settings or designs of all games
+            Pnc.Bundle kit = Pnc.forGame(in, GAME);
+            check(!kit.whole && kit.layout == null && kit.settings.isEmpty() && kit.designs.isEmpty() && kit.pictures.isEmpty() && kit.backdrop == null, "nothing for all games");
+            check(kit.games.keySet().equals(java.util.Set.of(GAME)) && kit.games.get(GAME).write().equals(in.games.get(GAME).write()), "the game's own layout");
+            check(kit.presets.get(GAME).size() == 2 && kit.gameSettings.get(GAME).equals(in.gameSettings.get(GAME)), "its other layouts and settings");
+            Object kitSkin = kit.gameSettings.get(GAME).get("skin");
+            check(kit.skins.size() == 1 && kit.skins.containsKey(kitSkin), "only the skin its setting names: " + kit.skins.keySet() + " for " + kitSkin);
+            check(kit.left.contains("its colour designs"), "what is left is named: " + kit.left);
+            Map<String, Object> kitEdits = Pnc.edits(kit, prefs, null, new HashMap<>());
+            check(!kitEdits.containsKey(GameLayouts.ALL) && !kitEdits.containsKey("opacity") && !kitEdits.containsKey("mode@" + OTHER) && !kitEdits.containsKey("designs")
+                    && !kitEdits.containsKey(Pnc.KEEP), "other games and all games untouched: " + kitEdits.keySet());
+            check(kitEdits.containsKey(GameLayouts.key(GAME)) && Float.valueOf(0.9f).equals(kitEdits.get("opacity@" + GAME)), "the game's layout and setting written: " + kitEdits);
+            Pnc.Bundle forOther = Pnc.forGame(in, OTHER);   // no own layout in the file: a kit is for one game, so its layout for all games becomes the game's
+            check(forOther.games.get(OTHER).write().equals(in.layout.write()) && Integer.valueOf(2).equals(forOther.gameSettings.get(OTHER).get("mode")), "a kit's layout for all games is its game's");
+            check(Pnc.forGame(in, GAME.toLowerCase(java.util.Locale.ROOT)).games.containsKey(GAME), "the title ID in any case");
+
+            // ---- a kit never replaces what the player has (kitEdits); its update replaces only its own values
+            java.util.Set<String> kept = new java.util.TreeSet<>();
+            Map<String, Object> safe = Pnc.kitEdits(kitEdits, prefs, GAME, kept);   // the player has their own layout and opacity for GAME
+            check(kept.contains(GameLayouts.key(GAME)) && kept.contains("opacity@" + GAME) && !safe.containsKey(GameLayouts.key(GAME)) && !safe.containsKey("opacity@" + GAME), "the player's own stay: " + kept);
+            Map<String, Object> first = Pnc.kitEdits(kitEdits, new HashMap<>(), GAME, new java.util.TreeSet<>());
+            check(first.containsKey(GameLayouts.key(GAME)) && first.containsKey(Pnc.kitMark(GAME)), "a player with nothing for the game gets the kit's, with its mark");
+            Map<String, Object> after = apply(new HashMap<>(), first);
+            Map<String, Object> update = new LinkedHashMap<>(kitEdits);
+            update.put("opacity@" + GAME, 0.5f);
+            java.util.Set<String> kept2 = new java.util.TreeSet<>();
+            Map<String, Object> second = Pnc.kitEdits(update, after, GAME, kept2);
+            check(kept2.isEmpty() && Float.valueOf(0.5f).equals(second.get("opacity@" + GAME)), "the kit's update replaces its own value: " + kept2);
+            after.put("opacity@" + GAME, 0.7f);   // the player changed it
+            java.util.Set<String> kept3 = new java.util.TreeSet<>();
+            check(!Pnc.kitEdits(update, after, GAME, kept3).containsKey("opacity@" + GAME) && kept3.contains("opacity@" + GAME), "and never the player's change");
             check(in.games.keySet().equals(java.util.Set.of(GAME)) && in.games.get(GAME).write().equals(ControlsDoc.read((String) prefs.get(GameLayouts.key(GAME))).write()), "a game's layout");
             check(in.gameSettings.get(GAME).equals(Map.of("skin", "ice", "opacity", 0.9f)) && in.gameSettings.get(OTHER).equals(Map.of("mode", 2)), "games' settings: " + in.gameSettings);
             check(in.skins.keySet().equals(java.util.Set.of("frost", "ice")) && Arrays.equals(in.skins.get("frost").get("a.png"), PNG) && in.skins.get("frost").containsKey(SkinZip.MANIFEST),

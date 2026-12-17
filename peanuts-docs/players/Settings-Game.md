@@ -22,6 +22,8 @@ Rumble, Button mapping, Motion sensitivity and Xbox button labels are described 
 
 **On-screen controller** opens the on-screen controller page for this game only. Its row says what the game has of its own: **As for all games**, **Its own settings**, **Its own layout** or both. See [Settings: Controls](Settings-Controls.md).
 
+**Controller layout** shows when the game has a layout of your own or its build kit brought layouts. It picks the touch layout the game uses: **Standard** (the one for all games), **Yours**, or a layout from the kit, named with the kit it came from. A kit never replaces your layout. Editing a kit's layout in the game keeps your change as your own layout; the kit's stays as it came. When the kit is updated, a layout you picked stays if the kit still has it; otherwise the game uses your own layout, or Standard.
+
 ## Sources
 
-`GameSettings.java`, `GameLanguage.java`, `TimeOfDay.java`, `Profile.java`.
+`GameSettings.java`, `KitLayouts.java`, `GameLanguage.java`, `TimeOfDay.java`, `Profile.java`.

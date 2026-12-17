@@ -33,6 +33,7 @@ import dev.peanuts.touch.ControlsDoc;
 import dev.peanuts.touch.Defaults;
 import dev.peanuts.touch.EditorModel;
 import dev.peanuts.touch.GameLayouts;
+import dev.peanuts.touch.KitLayouts;
 import dev.peanuts.touch.LegacyLayout;
 import dev.peanuts.touch.Presets;
 
@@ -103,6 +104,9 @@ final class TouchControls extends View {
     // In a game (setGame): its own layout (null while it has none) in its pref; forGame: the editor edits it (This game) rather than all games' (All games)
     private String gameKey;
     private ControlsDoc game;
+    // The kit layout the game draws as game (KitLayouts: the player's layout_choice@), null when it draws its own or all games'; choiceRead: that choice and the kit's
+    // layouts as read (refreshPrefs: the game's page may have switched)
+    private String kitChoice, choiceRead;
     private boolean forGame;
     private List<ControlsDoc.Control> list = new ArrayList<>();   // this screen's controls as drawn now
     private boolean placed;   // placed by the player (or moved over from the groups): kept where they are; the default is pushed apart where it overlaps
@@ -212,7 +216,8 @@ final class TouchControls extends View {
         boolean fitBefore = fit;
         readPrefs();
         boolean layoutChanged = prof != null && (!java.util.Objects.equals(prefs().getString("layout", null), layoutRead)
-                || gameKey != null && !java.util.Objects.equals(prefs().getString(gameKey, null), gameRead));   // the page may have reset this game's own
+                || gameKey != null && !java.util.Objects.equals(prefs().getString(gameKey, null), gameRead)   // the page may have reset this game's own
+                || gameKey != null && !choiceNow().equals(choiceRead));   // or switched the layout it draws
         if (layoutChanged) prof = null;   // as reload(): the layout read again
         boolean sticksChanged = !sticksNow().equals(sticksRead);   // Left / Right stick on the page (every game's on a default screen, or the game's own)
         if (layoutChanged || sticksChanged || scale != scaleBefore || fit != fitBefore || !java.util.Arrays.equals(before, shiftValues(w2l()))) layout(getWidth(), getHeight());
@@ -581,15 +586,44 @@ final class TouchControls extends View {
 
     /** This screen's controls into the game's own layout (made on its first change, which starts from all games' layout), read again first as saveScreen */
     private void saveGame(List<ControlsDoc.Control> cs) {
-        game = GameLayouts.with(readDoc(gameKey), prof, cs);
-        prefs().edit().putString(gameKey, game.write()).commit();
+        game = GameLayouts.with(ownBase(), prof, cs);
+        prefs().edit().putString(gameKey, game.write()).putString(KitLayouts.choiceKey(titleId), KitLayouts.OWN).commit();   // the game draws what was just edited
         gameRead = prefs().getString(gameKey, null);
+        choiceRead = choiceNow();
     }
+
+    /**
+     * The game's own layout an edit of This game changes. While it draws a kit layout, that layout is copied into the player's own first (named as the kit's,
+     * the player's own before kept among the game's other layouts, Presets.saveAs), so a kit's update never takes the player's change away and the kit's
+     * layout stays as it came
+     */
+    private ControlsDoc ownBase() {
+        if (kitChoice == null || game == null) return readDoc(gameKey);
+        Presets.Set s = Presets.saveAs(presets(), game, game.name);
+        String others = Presets.write(s.others);
+        if (others != null) prefs().edit().putString(Presets.key(titleId), others).commit();   // never null: saveAs adds, it never takes one away
+        kitChoice = null;
+        return s.active;
+    }
+
+    /** The layout the game draws as its own (KitLayouts.choice): its own (layout@), one of its kit's, or null for the layout for all games */
+    private ControlsDoc chosenDoc() {
+        java.util.Map<String, ?> all = prefs().getAll();
+        String c = KitLayouts.choice(all, titleId);
+        choiceRead = choiceNow();
+        kitChoice = c.startsWith(KitLayouts.KIT) ? c : null;
+        if (kitChoice != null) { gameRead = prefs().getString(gameKey, null); return KitLayouts.layout(all, titleId, c); }
+        if (KitLayouts.OWN.equals(c)) return readDoc(gameKey);
+        gameRead = prefs().getString(gameKey, null);
+        return null;
+    }
+
+    private String choiceNow() { return prefs().getString(KitLayouts.choiceKey(titleId), "") + "\n" + prefs().getString(KitLayouts.key(titleId), ""); }
 
     private void load() {
         button = prefs().getBoolean(own(prefs(), "button"), true);
         doc = readDoc(GameLayouts.ALL);
-        game = gameKey == null ? null : readDoc(gameKey);
+        game = gameKey == null ? null : chosenDoc();
         legacy = null;
         if (!doc.screens.containsKey(prof)) {   // the groups of the layout before: only a screen where one was moved or scaled is moved over
             float[][] g = new float[LegacyLayout.GROUPS][];
@@ -664,7 +698,7 @@ final class TouchControls extends View {
         String[] items = new String[names.size() + 1];
         items[0] = "For all games";
         for (int k = 0; k < names.size(); k++) items[k + 1] = names.get(k);
-        int at = !forGame || s.active == null ? 0 : names.indexOf(s.active.name) + 1;
+        int at = !forGame || s.active == null ? 0 : kitChoice != null ? -1 : names.indexOf(s.active.name) + 1;   // a kit layout drawn: none of these
         dev.peanuts.ui.Sheet sh = new dev.peanuts.ui.Sheet(getContext());
         sh.setTitle("Layout to edit").setSingleChoiceItems(items, at, (d, k) -> {
             d.dismiss();
@@ -688,7 +722,7 @@ final class TouchControls extends View {
         new dev.peanuts.ui.Sheet(getContext()).setTitle("Save this game's layout as").setView(name)
                 .setPositiveButton("Save", (d, w) -> {
                     Presets.Set s = presets();
-                    ControlsDoc now = s.active != null ? s.active : GameLayouts.with(null, prof, ControlsDoc.copy(editor.controls()));   // none yet: this screen
+                    ControlsDoc now = kitChoice != null && game != null ? game : s.active != null ? s.active : GameLayouts.with(null, prof, ControlsDoc.copy(editor.controls()));   // a kit layout drawn: a copy of it; none yet: this screen
                     usePresets(Presets.saveAs(s, now, name.getText().toString()));
                 }).setNegativeButton("Cancel", null).show();
     }
@@ -696,10 +730,11 @@ final class TouchControls extends View {
     /** A game's layouts kept (the one in use as its own layout, the others in presets@), drawn and edited at once */
     private void usePresets(Presets.Set s) {
         SharedPreferences.Editor e = prefs().edit();
-        (s.active == null ? e.remove(gameKey) : e.putString(gameKey, s.active.write())).commit();
+        (s.active == null ? e.remove(gameKey) : e.putString(gameKey, s.active.write())).putString(KitLayouts.choiceKey(titleId), KitLayouts.OWN).commit();   // drawn at once
         String others = Presets.write(s.others);
         (others == null ? e.remove(Presets.key(titleId)) : e.putString(Presets.key(titleId), others)).commit();
         game = s.active == null ? null : readDoc(gameKey);
+        kitChoice = null; choiceRead = choiceNow();
         forGame = true;
         restartEditor();
         note("on-screen controls: this game's layout " + (s.active == null ? "(none)" : s.active.name) + ", " + s.others.size() + " more kept");
@@ -760,10 +795,11 @@ final class TouchControls extends View {
     /** Reset › This game: the game's own controls for this screen go, so it draws the layout for all games again; the editor stays on This game */
     private void resetGame() {
         editor.okBar();
-        game = GameLayouts.without(readDoc(gameKey), prof);
+        game = GameLayouts.without(ownBase(), prof);   // a kit layout drawn: its copy, the player's own, without this screen
         SharedPreferences.Editor e = prefs().edit();
-        (game == null ? e.remove(gameKey) : e.putString(gameKey, game.write())).commit();   // only the game's own layout: nothing of all games' or the old keys
+        (game == null ? e.remove(gameKey) : e.putString(gameKey, game.write())).putString(KitLayouts.choiceKey(titleId), KitLayouts.OWN).commit();   // only the game's own layout: nothing of all games' or the old keys
         gameRead = prefs().getString(gameKey, null);
+        choiceRead = choiceNow();
         forGame = true;
         restartEditor();
         note("on-screen controls: screen " + prof + " draws the layout for all games again in this game");

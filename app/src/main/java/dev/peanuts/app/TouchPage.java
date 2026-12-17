@@ -28,6 +28,7 @@ import dev.peanuts.touch.Colors;
 import dev.peanuts.touch.ControllerSettings;
 import dev.peanuts.touch.ControlsDoc;
 import dev.peanuts.touch.GameLayouts;
+import dev.peanuts.touch.KitLayouts;
 import dev.peanuts.touch.Pnc;
 import dev.peanuts.touch.SkinZip;
 import dev.peanuts.ui.Icons;
@@ -449,11 +450,13 @@ public final class TouchPage extends Activity {
                 }
                 b = Pnc.read(in, screen, wh[0], wh[1]);
                 room(root, b);
-                for (Map.Entry<String, Map<String, byte[]>> s : b.skins.entrySet()) {
-                    SkinZip.Skin k = skin(root, s.getKey(), s.getValue());   // checked as the skin page checks one, then thrown away until the answer
-                    SkinZip.discard(root);
-                    skins.put(s.getKey(), k);
-                    if (!k.unused.isEmpty()) b.left.add(k.name + "'s " + String.join(", ", k.unused));
+                synchronized (Skins.class) {   // the skins' .installing is shared with a kit's import (keep)
+                    for (Map.Entry<String, Map<String, byte[]>> s : b.skins.entrySet()) {
+                        SkinZip.Skin k = skin(root, s.getKey(), s.getValue());   // checked as the skin page checks one, then thrown away until the answer
+                        SkinZip.discard(root);
+                        skins.put(s.getKey(), k);
+                        if (!k.unused.isEmpty()) b.left.add(k.name + "'s " + String.join(", ", k.unused));
+                    }
                 }
             } catch (IllegalArgumentException e) {
                 why = e.getMessage();
@@ -525,23 +528,53 @@ public final class TouchPage extends Activity {
 
     /** The answer was yes: the skins installed, then the prefs written in one go */
     private void keep(Pnc.Bundle b) {
-        File root = Skins.root(this);
         ControlsDoc all = TouchColors.layout(this);
-        Map<String, ?> now = new LinkedHashMap<>(prefs().getAll());
         new Thread(() -> {
+            String w = keep(this, b, all, null);
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (w != null) { failed("The file was not imported", "It could not be kept on this device (" + w + ")."); return; }
+                getIntent().putExtra("import_toast", b.layout == null ? "Skin imported and in use" : "Layout imported");
+                recreate();
+            });
+        }, "controls-import").start();
+    }
+
+    /**
+     * A checked bundle kept: its skins installed, then the touch_controls prefs written in one go. all: the layout for all games as drawn now (null for a
+     * bundle without one). kitGame: null for the player's own import; a build kit's game (its title ID) keeps every skin and pref the player has
+     * (Pnc.kitEdits), naming them in the bundle's left. Off the page's thread. Returns null, or why it was not kept (nothing changed then).
+     */
+    static String keep(android.content.Context c, Pnc.Bundle b, ControlsDoc all, String kitGame) {
+        File root = Skins.root(c);
+        synchronized (Skins.class) {   // one skin unpacked at a time: the page's import and a kit's share the skins' .installing
+            SharedPreferences p = Prefs.open(c, "touch_controls");
+            Map<String, ?> now = new LinkedHashMap<>(p.getAll());
             Map<String, String> folders = new LinkedHashMap<>();
-            String why = null;
             try {
                 room(root, b);
                 for (Map.Entry<String, Map<String, byte[]>> s : b.skins.entrySet()) {
                     SkinZip.Skin k = skin(root, s.getKey(), s.getValue());
-                    SkinZip.commit(root, k);
+                    if (kitGame != null && SkinZip.installed(root, k.folder)) {   // a skin of that name is on the device: the game uses it, it is not replaced
+                        SkinZip.discard(root);
+                        b.left.add("its skin " + k.name + " (one of that name is on this device)");
+                    } else SkinZip.commit(root, k);
                     folders.put(s.getKey(), k.folder);
                 }
                 Map<String, Object> edits = Pnc.edits(b, now, all, folders);
-                if (b.backdrop != null && !EditorBackdrop.own(this, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))
+                if (kitGame != null) {
+                    java.util.Set<String> kept = new java.util.TreeSet<>();
+                    edits = Pnc.kitEdits(edits, now, kitGame, kept);
+                    if (!kept.isEmpty()) b.left.add("your own " + String.join(", ", kept));
+                } else {   // the player's own import of a game's layout: the game draws it, also over a kit layout chosen before
+                    for (String g : b.games.keySet()) {
+                        String choice = dev.peanuts.touch.KitLayouts.choiceKey(g);
+                        if (choice != null) edits.put(choice, dev.peanuts.touch.KitLayouts.OWN);
+                    }
+                }
+                if (b.backdrop != null && !EditorBackdrop.own(c, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))
                     edits.put(EditorBackdrop.PREF, EditorBackdrop.GAME);   // its picture did not decode: the last game played instead
-                SharedPreferences.Editor e = prefs().edit();
+                SharedPreferences.Editor e = p.edit();
                 for (Map.Entry<String, Object> x : edits.entrySet()) {
                     Object v = x.getValue();
                     if (v == null) e.remove(x.getKey());
@@ -551,19 +584,79 @@ public final class TouchPage extends Activity {
                     else e.putString(x.getKey(), String.valueOf(v));
                 }
                 e.commit();
+                return null;
             } catch (IllegalArgumentException | IOException e) {
                 android.util.Log.w("nxnative", "on-screen controls: import not kept: " + e);
                 SkinZip.discard(root);
-                why = e.getMessage();
+                return e.getMessage() != null ? e.getMessage() : String.valueOf(e);
             }
-            String w = why;
-            runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
-                if (w != null) { failed("The file was not imported", "It could not be kept on this device (" + w + ")."); return; }
-                getIntent().putExtra("import_toast", b.layout == null ? "Skin imported and in use" : "Layout imported");
-                recreate();
-            });
-        }, "controls-import").start();
+        }
+    }
+
+    /** The most a build kit's controller file may be: one game's layouts and a skin or two */
+    private static final long KIT_MAX = 16L << 20;
+
+    /**
+     * A build kit's controller layouts (every ux/*.pnc, by file name), kept for its game only (Pnc.forGame) as the game's kit layouts (KitLayouts), which the
+     * game's page lets the player switch to; they replace the kit's layouts before and never the player's own. The skins and settings the files have for the
+     * game are kept as before, never over the player's (Pnc.kitEdits). kitName: for "from the … kit". Off the main thread. Returns what happened, for the
+     * log and the kit's note: null when the kit has no controller layout.
+     */
+    public static String keepKitControls(android.content.Context c, File kitDir, String titleId, String kitName) {
+        String id = titleId == null ? "" : titleId.toUpperCase(java.util.Locale.ROOT);
+        if (GameLayouts.key(id) == null) return "its controller layout names no game";
+        File[] files = new File(kitDir, "ux").listFiles((d, n) -> n.toLowerCase(java.util.Locale.ROOT).endsWith(".pnc"));
+        if (files == null || files.length == 0) { dropKitControls(c, id); return null; }   // an update without them: the kit's layouts before go
+        java.util.Arrays.sort(files);
+        List<String> notes = new ArrayList<>();
+        List<Pnc.Bundle> games = new ArrayList<>();
+        for (File f : files) {
+            try {   // an untrusted file: whatever it does, the other files and the install go on
+                if (f.length() > KIT_MAX) throw new IllegalArgumentException("larger than " + (KIT_MAX >> 20) + " MB");
+                List<Pnc.Input> in = new ArrayList<>();
+                in.add(new Pnc.Input(f.getName(), java.nio.file.Files.readAllBytes(f.toPath())));
+                Pnc.Bundle read = Pnc.read(in, "", 0f, 0f);
+                if (read.screensOnly) { notes.add(f.getName() + " is a converted layout, not a Peanuts .pnc"); continue; }
+                games.add(Pnc.forGame(read, id));
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("nxnative", "on-screen controls: kit layout " + f.getName() + " not read: " + e);
+                notes.add(f.getName() + " could not be read (" + (e.getMessage() != null ? e.getMessage() : String.valueOf(e)) + ")");
+            }
+        }
+        List<ControlsDoc> layouts = KitLayouts.collect(games, id);   // taken out of the bundles: what stays is their settings and skins
+        Pnc.Bundle rest = new Pnc.Bundle();
+        for (Pnc.Bundle g : games) {
+            for (Map.Entry<String, Map<String, Object>> s : g.gameSettings.entrySet())
+                for (Map.Entry<String, Object> x : s.getValue().entrySet()) rest.gameSettings.computeIfAbsent(s.getKey(), k -> new java.util.TreeMap<>()).putIfAbsent(x.getKey(), x.getValue());   // the first file's wins
+            for (Map.Entry<String, Map<String, byte[]>> k : g.skins.entrySet()) rest.skins.putIfAbsent(k.getKey(), k.getValue());
+            rest.left.addAll(g.left);
+        }
+        if (!rest.gameSettings.isEmpty() || !rest.skins.isEmpty()) {
+            String why = keep(c, rest, null, id);   // no layout for all games in it: all is not read
+            if (why != null) notes.add("its controller settings were not kept: " + why);
+        }
+        synchronized (Skins.class) {   // as keep: one writer of the controller prefs at a time
+            SharedPreferences p = Prefs.open(c, "touch_controls");
+            SharedPreferences.Editor e = p.edit();
+            for (Map.Entry<String, Object> x : KitLayouts.install(p.getAll(), id, kitName, layouts).entrySet())
+                if (x.getValue() == null) e.remove(x.getKey()); else e.putString(x.getKey(), (String) x.getValue());
+            e.commit();
+        }
+        String done = layouts.isEmpty() ? "no controller layout for this game" : layouts.size() == 1 ? "1 controller layout for this game" : layouts.size() + " controller layouts for this game";
+        if (!rest.left.isEmpty()) notes.add("left as they are: " + String.join(", ", rest.left));
+        return notes.isEmpty() ? done : done + "; " + String.join("; ", notes);
+    }
+
+    /** A build kit removed (PnkStore.remove): its layouts go, and a game that drew one draws its own layout, else the layout for all games */
+    public static void dropKitControls(android.content.Context c, String titleId) {
+        String id = titleId == null ? "" : titleId.toUpperCase(java.util.Locale.ROOT);
+        if (KitLayouts.key(id) == null) return;
+        synchronized (Skins.class) {
+            SharedPreferences p = Prefs.open(c, "touch_controls");
+            SharedPreferences.Editor e = p.edit();
+            for (String k : KitLayouts.remove(p.getAll(), id).keySet()) e.remove(k);
+            e.commit();
+        }
     }
 
     /** A picked file's bytes, null when it is larger than Pnc.MAX_FILE */

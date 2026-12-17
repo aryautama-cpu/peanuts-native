@@ -592,6 +592,65 @@ public final class Pnc {
         return e;
     }
 
+    /**
+     * Only one game's part of a bundle, as a build kit's ux/controls.pnc brings it: the game's own layout (else the file's layout for all games, as a kit
+     * is for one game), its other layouts and its settings (else the file's settings a game can have, ControllerSettings.PER_GAME) and the skin that
+     * setting names. Never the layout, settings, colours or pictures of all games; what is left is named in left.
+     */
+    public static Bundle forGame(Bundle b, String titleId) {
+        titleId = titleId.toUpperCase(Locale.ROOT);   // as the file and the prefs keep it
+        Bundle g = new Bundle();
+        g.revision = b.revision;
+        ControlsDoc own = b.games.get(titleId);
+        if (own == null && b.layout != null && !b.screensOnly) own = b.layout;
+        if (own != null) g.games.put(titleId, ControlsDoc.read(own.write()));
+        if (b.presets.containsKey(titleId)) g.presets.put(titleId, new ArrayList<>(b.presets.get(titleId)));
+        Map<String, Object> s = new TreeMap<>();
+        if (b.gameSettings.containsKey(titleId)) s.putAll(b.gameSettings.get(titleId));
+        else for (String k : ControllerSettings.PER_GAME) if (b.settings.containsKey(k)) s.put(k, b.settings.get(k));
+        if (!s.isEmpty()) g.gameSettings.put(titleId, s);
+        Object skin = s.get("skin");
+        if (skin instanceof String && b.skins.containsKey(skin)) g.skins.put((String) skin, b.skins.get(skin));
+        for (String id : b.games.keySet()) if (!id.equals(titleId)) g.left.add("the layout of " + id);
+        if (!b.designs.isEmpty()) g.left.add("its colour designs");
+        if (b.backdrop != null) g.left.add("its editor background");
+        g.left.addAll(b.left);
+        return g;
+    }
+
+    /** The pref holding what a build kit last wrote for a game: each pref key to its value as text */
+    public static String kitMark(String titleId) { return "kit_controls@" + titleId; }
+
+    /**
+     * A build kit's edits (from forGame) made safe for the player: a pref the player has is left as it is (named in kept), unless it still holds what
+     * this game's kit wrote last time (kitMark), so the kit's update replaces only its own values. The mark is written anew with what the kit writes.
+     */
+    public static Map<String, Object> kitEdits(Map<String, Object> edits, Map<String, ?> now, String titleId, Set<String> kept) {
+        Map<String, String> mark = new TreeMap<>();
+        Object m = now.get(kitMark(titleId));
+        if (m instanceof String) {
+            try {
+                Object o = Json.read((String) m);
+                if (o instanceof Map) for (Map.Entry<?, ?> x : ((Map<?, ?>) o).entrySet()) mark.put(String.valueOf(x.getKey()), String.valueOf(x.getValue()));
+            } catch (IllegalArgumentException e) { /* a broken mark: everything the player has stays */ }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, String> wrote = new TreeMap<>();
+        for (Map.Entry<String, Object> e : edits.entrySet()) {
+            String k = e.getKey();
+            Object v = e.getValue();
+            if (k == null) continue;
+            boolean theirs = now.containsKey(k) && !String.valueOf(now.get(k)).equals(mark.get(k));
+            if (theirs || v == null) { if (theirs) kept.add(k); continue; }   // a kit never removes a pref
+            out.put(k, v);
+            wrote.put(k, String.valueOf(v));
+        }
+        for (Map.Entry<String, String> x : mark.entrySet())   // what the kit wrote before and the player did not change stays the kit's
+            if (!wrote.containsKey(x.getKey()) && x.getValue().equals(String.valueOf(now.get(x.getKey())))) wrote.put(x.getKey(), x.getValue());
+        if (!wrote.isEmpty()) out.put(kitMark(titleId), Json.write(new LinkedHashMap<>(wrote)));
+        return out;
+    }
+
     /** The player's saved designs the file's replace (the same name), for the question */
     public static List<String> replacedDesigns(Bundle b, Map<String, ?> now) {
         List<String> out = new ArrayList<>();

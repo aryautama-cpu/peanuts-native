@@ -626,6 +626,45 @@ def nxFont = tasks.register('nxExtFont') {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxextfont/assets'))
 tasks.named('preBuild') { dependsOn nxFont }
 
+// The Rust library libpeanuts_pack.so (crates/, peanuts-docs/development/rust.md; dev.peanuts.build.PnkNative), part of every APK: cargo builds crates/android-pack-jni
+// for aarch64-linux-android, linked by the NDK's clang for the app's minimum SDK with 16 KB pages, into build/nxrust; the APK takes lib/arm64-v8a/libpeanuts_pack.so
+// from build/nxrust/jni. The crates' dependencies come from third_party/rust-vendor (crates/.cargo/config.toml), so nothing is downloaded. Without cargo or Rust's aarch64-linux-android target the build stops and says how to install them
+def cratesDir = new File(repo, 'crates')
+def nxRustOut = layout.buildDirectory.dir('nxrust')
+def nxRustAndroid = tasks.register('nxRustAndroid') {
+    inputs.dir(new File(cratesDir, 'android-pack-jni/src'))
+    inputs.files(new File(cratesDir, 'Cargo.toml'), new File(cratesDir, 'Cargo.lock'), new File(cratesDir, 'android-pack-jni/Cargo.toml'))
+    inputs.property('nxMinSdk', nxMinSdk)   // the linker's API level
+    inputs.property('ndkVersion', android.ndkVersion)
+    outputs.dir(nxRustOut.map { it.dir('jni') })
+    doLast {
+        def win = System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('win')
+        def tool = { String env, String name -> def home = new File(System.getProperty('user.home'), '.cargo/bin/' + (win ? "${name}.exe" : name)); providers.environmentVariable(env).getOrNull() ?: (home.isFile() ? home.path : name) }
+        def cargo = tool('CARGO', 'cargo'), rustc = tool('RUSTC', 'rustc')
+        def run = { List<String> cmd, Map<String, String> env = [:] -> try { def pb = new ProcessBuilder(cmd).directory(cratesDir).redirectErrorStream(true); pb.environment().putAll(env); def p = pb.start(); def t = p.inputStream.text; [p.waitFor(), t.trim()] } catch (IOException e) { [-1, e.message] } }
+        def install = 'install Rust from https://rustup.rs, then: rustup target add aarch64-linux-android (peanuts-docs/development/rust.md)'
+        if (run([cargo, '--version'])[0] != 0) throw new GradleException("The APK needs Rust, and cargo was not found: $install")
+        def lib = run([rustc, '--print', 'target-libdir', '--target', 'aarch64-linux-android'])
+        if (lib[0] != 0 || !new File(lib[1]).isDirectory()) throw new GradleException("The APK needs Rust's aarch64-linux-android target, which is not installed: $install")
+        def hostTag = win ? 'windows-x86_64' : (System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('mac') ? 'darwin-x86_64' : 'linux-x86_64')
+        def llvmBin = new File(android.ndkDirectory, "toolchains/llvm/prebuilt/$hostTag/bin")
+        def cc = new File(llvmBin, win ? "aarch64-linux-android${nxMinSdk}-clang.cmd" : "aarch64-linux-android${nxMinSdk}-clang")
+        def ar = new File(llvmBin, win ? 'llvm-ar.exe' : 'llvm-ar')
+        if (!cc.isFile() || !ar.isFile()) throw new GradleException("nxRustAndroid: the NDK's clang or llvm-ar is missing under $llvmBin")
+        // RUSTFLAGS would replace the target's flags, and with them the 16 KB pages: the flags go in the one variable cargo reads first (with --target, the library's only)
+        def flags = ['-C', 'link-arg=-Wl,-z,max-page-size=16384', '-C', 'link-arg=-Wl,-z,common-page-size=16384'].join('\u001f')
+        def target = nxRustOut.get().dir('target').asFile
+        def built = run([cargo, 'build', '--manifest-path', new File(cratesDir, 'Cargo.toml').path, '--release', '--locked', '--offline', '--target', 'aarch64-linux-android', '-p', 'android-pack-jni', '--target-dir', target.path],
+                        ['CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER': cc.absolutePath, 'CARGO_TARGET_AARCH64_LINUX_ANDROID_AR': ar.absolutePath, 'CARGO_ENCODED_RUSTFLAGS': flags])
+        if (built[0] != 0) throw new GradleException("nxRustAndroid: cargo build failed (the dependencies come from third_party/rust-vendor, which crates/Cargo.lock must match: scripts/rust_vendor.py):\n${built[1]}")
+        def so = nxRustOut.get().file('jni/arm64-v8a/libpeanuts_pack.so').asFile
+        so.parentFile.mkdirs()
+        java.nio.file.Files.copy(new File(target, 'aarch64-linux-android/release/libpeanuts_pack.so').toPath(), so.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+android.sourceSets.main.jniLibs.srcDir(nxRustOut.map { it.dir('jni') })
+tasks.named('preBuild') { dependsOn nxRustAndroid }
+
 // ./gradlew apk → out/nxnative-android.apk (-PnxApp=<suffix>: nxnative-android-<suffix>.apk; -PnxRelease=true: peanuts-native-<version>.apk)
 if (nxApp == 'peanuts') {
     // an incremental package can retain an entire replaced tools.zip as dead space. Recreate the final archive from its built inputs.

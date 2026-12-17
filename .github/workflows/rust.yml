@@ -1,0 +1,53 @@
+# The Rust workspace (crates/, peanuts-docs/development/rust.md): rustfmt, clippy with warnings as errors, and the tests, on the stable Rust the runner has.
+# Then the app's library for the phones, as app/build.gradle's nxRustAndroid builds it (no workflow builds the APK), with the runner's NDK. It runs when a pull
+# request changes crates/, the vendored dependencies (third_party/rust-vendor) or this file. Every step is offline: the dependencies are in the repository.
+name: rust
+
+on:
+  pull_request:
+    paths: ['crates/**', 'third_party/rust-vendor/**', .github/workflows/rust.yml]
+  push:
+    branches: [main]
+    paths: ['crates/**', 'third_party/rust-vendor/**', .github/workflows/rust.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: crates
+
+# Actions are pinned to commit SHAs (the tag in the comment), as in the other workflows.
+jobs:
+  rust:
+    name: Rust workspace (fmt, clippy, tests, the Android library)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rustfmt, clippy and the Android target
+        run: |
+          rustup component add rustfmt clippy
+          rustup target add aarch64-linux-android
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked --offline
+      - name: The Android library (libpeanuts_pack.so)
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android31-clang" \
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$bin/llvm-ar" \
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384' \
+            cargo build --release --locked --offline --target aarch64-linux-android -p android-pack-jni
+          test -s target/aarch64-linux-android/release/libpeanuts_pack.so

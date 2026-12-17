@@ -103,6 +103,8 @@ jobs:
           cache-dependency-path: .github/requirements/lint.txt
       - name: Install the packages the tools import
         run: python -m pip install -r .github/requirements/lint.txt
+      - name: Rust's Android target (a Gradle run builds libpeanuts_pack.so first, the lint test's too)
+        run: rustup target add aarch64-linux-android
       - name: Checks, the pull request's head against its merge-base
         env:
           PN_TABLES_REQUIRED: '1'   # pr_checks.sh fetches the large tables of both trees (scripts/tables.py)

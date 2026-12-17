@@ -273,7 +273,7 @@ final class KitsUi {
         Icons.tile((TextView) check.view.getChildAt(0), "update");
         wrap.row(check.view);
         PUi.Setting file = new PUi.Setting(a, "", "Use a kit file…", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, show)))
-                .value("A kit downloaded on another device, for building without internet").chevron(a);
+                .value("A .pnk or .zip kit downloaded on another device").chevron(a);
         Icons.tile((TextView) file.view.getChildAt(0), "folder");
         wrap.row(file.view);
         if (Kits.uncheckedCount(a) > 0) {

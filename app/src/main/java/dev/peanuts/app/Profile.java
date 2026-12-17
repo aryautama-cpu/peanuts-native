@@ -19,7 +19,7 @@ import java.util.Map;
  * A game without a profile here cannot run in this APK (its host has no profile for it): the launcher says so instead of starting it.
  * No Android classes: the JVM test (app/src/jvmtest) runs it on the Mac.
  */
-final class Profile {
+public final class Profile {
     final String titleId, name, shaderInputs, builds, reqs, status;
     final int shaderTotal;
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
@@ -576,7 +576,7 @@ final class Profile {
     }
 
     /** Reads the table again at the next all(): a .pnk kit installed or removed since (PnkStore) adds or drops its game without a restart of the app */
-    static synchronized void reload() { all = null; }
+    public static synchronized void reload() { all = null; }
 
     // which of the merged table's games the APK's own table lacks (a build kit added it: Kits.overlay). The APK's table is read here on purpose,
     // as the one list of what this APK itself carries; everything else reads the merged table (all)

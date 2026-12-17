@@ -194,7 +194,16 @@ public final class GameSheet {
 
     /** The yellow button of a game without a build (null: the page has none, as for a built game, whose button is Play, or one that builds now) */
     Primary primary() {
-        if (title == null || unknown() || title.status == LibraryScanner.Status.READY) return null;
+        if (title == null) return null;
+        if (unknown()) {
+            Primary p = new Primary();
+            p.label = "Import .pnk kit";
+            p.line = "Add support for this game from a .pnk kit file";
+            p.icon = R.drawable.ic_build;
+            p.run = () -> KitImportUi.pickPnk(a, titleId, this::afterPnkImported);
+            return p;
+        }
+        if (title.status == LibraryScanner.Status.READY) return null;
         Library lib = Library.now();
         if (lib == null || lib.building(titleId)) return null;
         Primary p = new Primary();
@@ -422,6 +431,16 @@ public final class GameSheet {
         }
         if (unknown()) {
             PUi.add(box, info(Upstream.profileMissing(title.titleId, title.name)), 4);
+            LinearLayout c = card();
+            c.addView(PUi.heading(a, "Import a .pnk kit"));
+            PUi.add(c, PUi.body(a, "Add support for this game from a .pnk kit file without updating or restarting the app."), 6);
+            Button importBtn = PUi.button(a, "Import .pnk kit", PUi.Kind.TONAL,
+                    Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pickPnk(a, titleId, this::afterPnkImported)));
+            PUi.add(c, importBtn, 12, PUi.wrap());
+            PUi.add(box, c, 12);
+            explain(c, () -> show(start("pnk", "build", "Import a .pnk kit",
+                    "Add support for this game from a .pnk kit file without updating or restarting the app.", null),
+                    keys(new String[] {"A", "Import .pnk kit"}, new String[] {"B", "Back"})));
             return;
         }
         Library lib = Library.now();
@@ -1231,8 +1250,17 @@ public final class GameSheet {
         int dlcs = dlcIn();
         if (dlcs > 0) e.rows.add(new CharSequence[] {"DLC", dlcs == 1 ? "1" : String.valueOf(dlcs)});
         if (companion != null) e.rows.add(new CharSequence[] {"Companion", installCompanion ? "Installs after the build" : "Not installed"});
-        if (p.enabled) e.rows.add(new CharSequence[] {"Time", estimate().words()});
+        if (!unknown() && p.enabled) e.rows.add(new CharSequence[] {"Time", estimate().words()});
         show(e, keys(p.enabled ? new String[] {"A", p.label} : null, new String[] {"B", "Back"}, new String[] {"L", ""}, new String[] {"R", "Areas"}));
+    }
+
+    private void afterPnkImported() {
+        Runnable pageAgain = again != null ? again : GamePage.again();
+        if (pageAgain != null && !a.isFinishing() && !a.isDestroyed()) {
+            pageAgain.run();
+        } else {
+            refresh();
+        }
     }
 
     private void explainLive() {

@@ -26,7 +26,17 @@ final class Upstream {
     private Upstream() {}
 
     /** Title ID → name of every game this APK runs (NX_PROFILES: one line per game, title ID then name, tab-separated; Profile.java), and every game a build kit added (Kits.index, as Profile.all) */
-    static Map<String, String> profiles() { return Profiles.MAP; }
+    static Map<String, String> profiles() {
+        Map<String, String> m = profiles;
+        if (m == null) profiles = m = readProfiles();
+        return m;
+    }
+
+    /** After a .pnk kit was installed (KitImportUi): its game joins the table at once, here and in Profile.all, without a restart of the app */
+    static void reloadProfiles() {
+        dev.peanuts.app.Profile.reload();
+        profiles = readProfiles();
+    }
 
     /**
      * Whether two title IDs on one file are two games of a collection's .nup (upstream's GameList.otherProgram: programs 1 and 3 of Kingdom Hearts HD 1.5+2.5
@@ -38,17 +48,17 @@ final class Upstream {
         try { return (Long.parseUnsignedLong(idA, 16) & ~0xFL) == (Long.parseUnsignedLong(idB, 16) & ~0xFL); } catch (NumberFormatException e) { return false; }
     }
 
-    // NX_PROFILES is a compile-time constant and the kit index is read once a process (as Profile.all): parse it once (Library asks hasProfile several times per row on every render)
-    private static final class Profiles {
-        static final Map<String, String> MAP;
-        static {
-            Map<String, String> out = new LinkedHashMap<>();
-            for (String line : dev.peanuts.build.Kits.index(BuildConfig.NX_PROFILES).split("\n")) {
-                String[] c = line.split("\t");
-                if (c.length >= 1 && c[0].matches("[0-9A-F]{16}")) out.put(c[0], c.length > 1 && !c[1].isEmpty() ? c[1] : c[0]);
-            }
-            MAP = Collections.unmodifiableMap(out);
+    // NX_PROFILES is a compile-time constant and the kit index is read once a process (as Profile.all), and again after a .pnk kit's install (reloadProfiles): parsed
+    // once each time (Library asks hasProfile several times per row on every render)
+    private static volatile Map<String, String> profiles;
+
+    private static Map<String, String> readProfiles() {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String line : dev.peanuts.build.Kits.index(BuildConfig.NX_PROFILES).split("\n")) {
+            String[] c = line.split("\t");
+            if (c.length >= 1 && c[0].matches("[0-9A-F]{16}")) out.put(c[0], c.length > 1 && !c[1].isEmpty() ? c[1] : c[0]);
         }
+        return Collections.unmodifiableMap(out);
     }
 
     /** Profile.missing's sentence for a game this APK has no profile for (null when it has one) */

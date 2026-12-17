@@ -1,4 +1,4 @@
-"""PnkNative, PnkImporter and PnkStore: .pnk build kits on the phone. The JVM part reads the JSON the Rust library answers for made-up kits
+"""PnkNative, PnkImporter, PnkStore and the kit's capability sheet: .pnk build kits on the phone. The JVM part reads the JSON the Rust library answers for made-up kits
 (crates/android-pack-jni/examples/pnk_ops_json.rs); it is skipped without a JDK and cargo."""
 
 from __future__ import annotations
@@ -18,6 +18,9 @@ PNK_NATIVE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkNative.java"
 PNK_IMPORTER_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkImporter.java"
 PNK_STORE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkStore.java"
 KITS_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/Kits.java"
+PNK_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/PnkCapabilitySheet.java"
+KIT_IMPORT_UI_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/KitImportUi.java"
+GAME_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/GameSheet.java"
 
 ANDROID_CONTEXT_JAVA = r"""package android.content;
 
@@ -797,6 +800,29 @@ class PnkImporterTests(unittest.TestCase):
         for quoted in re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', store_src):
             for forbidden in ("\u2014", "\u2013", "\u00b7", "\u2022", "!"):
                 self.assertNotIn(forbidden, quoted, f"forbidden glyph {forbidden!r} in PnkStore.java: {quoted}")
+
+    def test_capability_sheet_uses_sheet_and_ui_rules(self):
+        src = PNK_SHEET_JAVA.read_text(encoding="utf-8")
+        self.assertIn("new Sheet(", src)
+        self.assertNotIn("AlertDialog.Builder", src)
+        self.assertIn("allowTier2", src)
+        self.assertIn("importer.installKit(", src)
+        self.assertIn("R.color.pn_on_leaf", src)
+        self.assertIn("setOnDismissListener", src)
+        self.assertIn("tier2Switch.setFocusable(false)", src)
+        self.assertIn("enable(installBtn, tier2Confirmed[0]);", src)   # Install off until the switch: faded, as the app's own disabled buttons
+        self.assertIn("b.setAlpha(on ? 1f : 0.42f);", src)
+        self.assertNotIn("installBtn.setEnabled(", src)
+        kit_import_src = KIT_IMPORT_UI_JAVA.read_text(encoding="utf-8")
+        self.assertNotIn("AlertDialog.Builder", kit_import_src)
+        self.assertIn("isRejectedRawProfileName", kit_import_src)
+        self.assertIn("Upstream.reloadProfiles()", kit_import_src)
+        self.assertIn('"Import .pnk kit"', GAME_SHEET_JAVA.read_text(encoding="utf-8"))
+        for path in (PNK_SHEET_JAVA, KIT_IMPORT_UI_JAVA, GAME_SHEET_JAVA):
+            text = path.read_text(encoding="utf-8")
+            for quoted in re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', text):
+                for forbidden in ("\u2014", "\u2013", "\u00b7", "\u2022", "!"):
+                    self.assertNotIn(forbidden, quoted, f"forbidden UI glyph {forbidden!r} in {path.name}: {quoted}")
 
     def test_baseline_window_is_the_apps(self):
         """The library's [F .. E] (crates/android-pack-jni/src/lib.rs) is packer/env_switches.py's window(): a kit's baseline is judged against the default gates this app has"""

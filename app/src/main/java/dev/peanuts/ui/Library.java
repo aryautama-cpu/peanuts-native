@@ -514,10 +514,38 @@ public final class Library {
     }
 
     /** Settings › Library › Rescan, a folder change: the folders are read again */
-    static void rescan(Activity a) {
-        if (current == null || current.a != a) return;
+    static void rescan(Activity a) { rescan(a, null); }
+
+    private static final List<Runnable> afterScan = new ArrayList<>();
+    private boolean rescanQueued;
+
+    /** Rescans the library folders and invokes {@code after} on the UI thread once the scan completes. */
+    static void rescan(Activity a, Runnable after) {
+        if (after != null) {
+            synchronized (afterScan) {
+                afterScan.add(after);
+            }
+        }
+        if (current == null || current.a != a) {
+            drainAfterScan();
+            return;
+        }
         CompanionPort.resetNames(); catalogFetched = false;
+        if (current.scanning) {
+            current.rescanQueued = true;
+            return;
+        }
         current.scan();
+    }
+
+    private static void drainAfterScan() {
+        List<Runnable> run;
+        synchronized (afterScan) {
+            if (afterScan.isEmpty()) return;
+            run = new ArrayList<>(afterScan);
+            afterScan.clear();
+        }
+        for (Runnable r : run) r.run();
     }
 
     /** Something the library shows changed (a folder set, keys added): drawn again, and scanned when that is new */
@@ -597,13 +625,19 @@ public final class Library {
                 handToRooms(t);
                 dev.peanuts.ctl.Ctl.libraryChanged();
                 dev.peanuts.launch.FrontendFolder.changed(a);   // a Rescan brings the Frontend folder up to date too
-                if (current != this) return;
+                if (current != this) { drainAfterScan(); return; }
                 titles = t; gen++; scanning = false; companions.clear();
                 everScannedHere = true;
                 kits();
                 if (box != null && box.isAttachedToWindow()) refresh.run(); else render();   // upstream's list again too (Prepare and the add above put games into it)
                 PackImportUi.scanned(a);   // a pack picked while Android made the process anew (GitHub issue #44) goes on now that the game is known
                 LibrarySettings.scanned();   // Settings › Library › Rescan says what it found
+                if (rescanQueued) {
+                    rescanQueued = false;
+                    scan();
+                } else {
+                    drainAfterScan();
+                }
             });
             for (LibraryScanner.Title x : t) {   // the icons not kept yet (preloadIcons has the others), before anything slow: the catalog and the build ids below
                 if (icons.containsKey(x.titleId)) { LibraryScanner.keep(a, x); continue; }   // a .nup without an icon of its own gets this one beside it (issue #158)
@@ -625,7 +659,20 @@ public final class Library {
             for (LibraryScanner.Title x : t)   // the fonts and build id every ready game's env needs (GameEnv)
                 if (x.status == LibraryScanner.Status.READY && x.launch != null) { GameEnv.ensureDefaults(a, x.titleId); GameEnv.ensureBuildId(a, x.titleId, x.launch); }
         } catch (RuntimeException e) {   // a failed scan must not leave the library "scanning" for good
-            UI.post(() -> { scanning = false; if (current == this) { render(); PackImportUi.scanned(a); LibrarySettings.scanned(); } });   // a waiting pick: its checks say what is wrong
+            UI.post(() -> {
+                scanning = false;
+                if (current == this) {
+                    render();
+                    PackImportUi.scanned(a);
+                    LibrarySettings.scanned();
+                    if (rescanQueued) {
+                        rescanQueued = false;
+                        scan();
+                        return;
+                    }
+                }
+                drainAfterScan();
+            });   // a waiting pick: its checks say what is wrong
         } }, "peanuts-scan").start();
     }
 

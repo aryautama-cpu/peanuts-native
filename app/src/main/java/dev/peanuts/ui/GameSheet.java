@@ -467,6 +467,8 @@ public final class GameSheet {
         files(without, building);
         // where and how
         whereAndHow(building);
+        // a .pnk kit the player installed: what it is, and Remove
+        if (!building) pnkKit();
         // the quiet ways
         quiet(building, title.base != null && title.base.canReimport());
     }
@@ -1252,6 +1254,37 @@ public final class GameSheet {
         if (companion != null) e.rows.add(new CharSequence[] {"Companion", installCompanion ? "Installs after the build" : "Not installed"});
         if (!unknown() && p.enabled) e.rows.add(new CharSequence[] {"Time", estimate().words()});
         show(e, keys(p.enabled ? new String[] {"A", p.label} : null, new String[] {"B", "Back"}, new String[] {"L", ""}, new String[] {"R", "Areas"}));
+    }
+
+    /** The game's installed .pnk kit (PnkStore): its name and version, and Remove, which deletes it; the next build is made without it */
+    private void pnkKit() {
+        dev.peanuts.build.PnkStore.InstalledKit kit = dev.peanuts.build.PnkStore.installedMeta(a, titleId);
+        if (kit == null) return;
+        LinearLayout c = card();
+        c.addView(PUi.heading(a, ".pnk kit"));
+        String what = kit.name + " " + kit.version + (kit.tierLevel >= 2 ? ", not signed" : "");
+        PUi.add(c, PUi.body(a, what + ". Builds of this game use it."), 6);
+        android.content.Context app = a.getApplicationContext();
+        String id = titleId;
+        Button rm = PUi.button(a, "Remove kit", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> PUi.confirmDanger(a, "Remove the .pnk kit?",
+                "The kit and its controller layouts are deleted. Build the game again to play it without the kit"
+                        + (('\n' + dev.peanuts.app.BuildConfig.NX_PROFILES).contains("\n" + id + "\t") ? "." : ". This app version does not include the game, so it leaves the list."),
+                "Remove", () -> new Thread(() -> {
+                    boolean gone = dev.peanuts.build.PnkStore.remove(app, id);
+                    try { dev.peanuts.app.TouchPage.dropKitControls(app, id); }
+                    catch (RuntimeException e) { android.util.Log.w("peanuts", "pnk " + id + ": the kit's controller layouts were not removed: " + e); }
+                    Upstream.reloadProfiles();
+                    a.runOnUiThread(() -> {
+                        if (a.isFinishing() || a.isDestroyed()) return;
+                        Library.kitsChanged();
+                        Toasts.makeText(a, gone ? "Kit removed." : "The kit could not be removed.", Toast.LENGTH_LONG).show();
+                        afterPnkImported();
+                    });
+                }, "pnk-remove").start())));
+        PUi.add(c, rm, 12, PUi.wrap());
+        PUi.add(box, c, gap());
+        explain(c, () -> show(start("pnk", "build", ".pnk kit", what + ". Remove kit deletes it; the next build is made without it.", null),
+                keys(new String[] {"A", "Remove kit"}, new String[] {"B", "Back"})));
     }
 
     private void afterPnkImported() {

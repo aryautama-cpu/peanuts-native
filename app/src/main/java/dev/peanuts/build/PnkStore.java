@@ -37,6 +37,7 @@ public final class PnkStore {
 
     public static final long MAX_PNK_BYTES = 64L << 20;
     private static final String INSTALLED_META = ".installed.json";
+    private static final String BASE_SUFFIX = ".pnk-base";   // games/<TITLE_ID>.pnk-base: the game's folder before a kit was placed over it (placeForPack)
     private static final int MIN_INDEX_COLUMNS = 57;
     private static final int CODE_COLUMN = 48;   // Kits.CODE_COLUMN (tests/test_pnk_importer.py holds them equal): this class compiles without Kits in its JVM test
 
@@ -173,6 +174,35 @@ public final class PnkStore {
         return dir;
     }
 
+    /**
+     * Installs a probed kit as the game's kit: the library unpacks it into a new folder beside the installed one, its `.installed.json` is written there, and
+     * only then it takes the installed one's place. Any failure leaves the kit before as it was (or none), so an install either worked or says why it did not,
+     * and an update never keeps a file the new kit dropped
+     */
+    public static InstalledKit install(PnkImporter importer, PnkImporter.ProbeResult probe, File pnk, File pnkRoot, boolean allowTier2)
+            throws PnkImporter.PnkException, IOException {
+        String id = requireTitleId(probe.titleId);
+        Files.createDirectories(pnkRoot.toPath());
+        File dest = kitDir(pnkRoot, id);
+        File fresh = confinedChild(pnkRoot, id + ".new"), old = confinedChild(pnkRoot, id + ".old");
+        deleteQuietly(fresh);
+        deleteQuietly(old);
+        boolean done = false;
+        try {
+            PnkImporter.InstallResult result = importer.installKit(probe, pnk, fresh, allowTier2);
+            if (!id.equalsIgnoreCase(result.titleId)) throw new IOException("the kit installed is of another game (" + result.titleId + ")");
+            InstalledKit kit = writeMeta(fresh, id, probe, result);
+            if (dest.exists()) moveReplacing(dest, old);
+            moveReplacing(fresh, dest);
+            done = true;
+            return kit;
+        } finally {
+            if (!done && old.isDirectory() && !dest.exists()) moveReplacing(old, dest);
+            deleteQuietly(fresh);
+            deleteQuietly(old);
+        }
+    }
+
     /** Atomically records `.installed.json` metadata inside `<pnkRoot>/<TITLE_ID>/`. */
     public static InstalledKit recordInstall(
             File pnkRoot,
@@ -184,6 +214,11 @@ public final class PnkStore {
         String id = requireTitleId(result.titleId != null ? result.titleId : probe.titleId);
         File dir = kitDir(pnkRoot, id);
         Files.createDirectories(dir.toPath());
+        return writeMeta(dir, id, probe, result);
+    }
+
+    private static InstalledKit writeMeta(File dir, String id, PnkImporter.ProbeResult probe, PnkImporter.InstallResult result) throws IOException {
+        String profileBin = result.profileBinPath == null ? null : "profile/profile.bin";   // relative: the library named the folder it unpacked into
         long now = System.currentTimeMillis();
 
         JSONObject obj = new JSONObject();
@@ -197,7 +232,7 @@ public final class PnkStore {
             obj.put("signature_state", probe.signatureState);
             obj.put("engine_baseline", result.engineBaseline);
             obj.put("compat_status", probe.compatStatus != null ? probe.compatStatus : JSONObject.NULL);
-            obj.put("profile_bin_path", result.profileBinPath != null ? result.profileBinPath : JSONObject.NULL);
+            obj.put("profile_bin_path", profileBin != null ? profileBin : JSONObject.NULL);
             obj.put("installed_at_ms", now);
         } catch (JSONException e) {
             throw new IOException("Failed to serialize kit metadata", e);
@@ -226,7 +261,7 @@ public final class PnkStore {
                 probe.signatureState,
                 result.engineBaseline,
                 probe.compatStatus,
-                result.profileBinPath,
+                profileBin,
                 now);
     }
 
@@ -404,13 +439,45 @@ public final class PnkStore {
         }
     }
 
+    /** What a kit that is not signed is refused for when it brings patch tables other than the app's own (Kits.tablesProblem, the #2063 rule) */
+    public static final String UNSIGNED_PATCHES = "it is not signed and changes the game's code patches (patches.tsv): only a signed kit may change them";
+
     /**
-     * Materializes an installed `.pnk` kit into `<repo>/games/<TITLE_ID>/` for the on-device packer.
-     * Enforces zero executable code (`.py`) inside `<pnkRoot>/<TITLE_ID>`, preserves any APK-shipped `.py`
-     * files already in `<repo>/games/<TITLE_ID>/`, copies allowed `.tsv`/`.bin`/`.toml` data files, and
-     * replaces `<repo>/games/<TITLE_ID>/` cleanly through a confined staging directory.
+     * Why a kit of this tier cannot bring these patch tables, or null: a signed kit (tier 0 or 1) may; a kit that is not signed (tier 2, every kit while the
+     * app trusts no key) only the app's own patches.tsv byte for byte, or none. kitPatches: the kit's profile/patches.tsv, null when it has none; ownSha256:
+     * the SHA-256 (hex) of the app's own patches.tsv of the game, "" when the app has none. Rows of patches.tsv are written into the game's code
      */
-    public static void placeForPack(File pnkRoot, File repo, String titleId) throws IOException {
+    public static String patchesProblem(int tierLevel, byte[] kitPatches, String ownSha256) {
+        if (kitPatches == null || tierLevel < 2) return null;
+        return sha256Hex(kitPatches).equals(ownSha256) ? null : UNSIGNED_PATCHES;
+    }
+
+    /** A .pnk file's profile/patches.tsv before it is installed, null when it has none; a patches.tsv outside profile/ is refused (IOException) */
+    public static byte[] kitPatchesOf(File pnk) throws IOException {
+        byte[] kitPatches = null;
+        try (ZipFile zip = new ZipFile(pnk)) {
+            for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zip.entries(); en.hasMoreElements(); ) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                String n = e.getName();
+                if (n.equals("profile/patches.tsv")) {
+                    try (InputStream in = zip.getInputStream(e)) { kitPatches = readAllBytes(in); }
+                } else if (n.equals("patches.tsv") || n.endsWith("/patches.tsv")) {
+                    throw new IOException("it holds patch tables outside its profile (" + n + ")");
+                }
+            }
+        }
+        return kitPatches;
+    }
+
+    /**
+     * Places an installed `.pnk` kit over `<repo>/games/<TITLE_ID>/` for the packer: its profile's game.tsv and other tables, the tables of its one shader set
+     * (`shaders/<set>/`) and its seeds, at their paths in the game's folder. The game's folder as the APK (or its build kit) had it is kept beside, as
+     * `<TITLE_ID>.pnk-base`, and every placing starts from it, so a kit update that drops a file drops it here too, and unplace puts it back when the kit goes.
+     * destFresh: the game's folder was just written from the APK's build kit (Kits.place), so it is the new base. No code: a kit with a `.py` file is refused,
+     * the APK's own `.py` files stay, and a kit that is not signed may not change patches.tsv (patchesProblem). The kit's compiled profile.bin and its
+     * `.toml` files are not placed: nothing in the packer or the host reads them
+     */
+    public static void placeForPack(File pnkRoot, File repo, String titleId, boolean destFresh) throws IOException {
         Objects.requireNonNull(pnkRoot, "pnkRoot");
         Objects.requireNonNull(repo, "repo");
         String id = requireTitleId(titleId);
@@ -427,18 +494,37 @@ public final class PnkStore {
         File gamesRoot = new File(repo, "games");
         Files.createDirectories(gamesRoot.toPath());
         File dest = confinedChild(gamesRoot, id);
+        File base = confinedChild(gamesRoot, id + BASE_SUFFIX);
         File tmp = confinedChild(gamesRoot, id + ".pnk.tmp");
         File backup = confinedChild(gamesRoot, id + ".pnk.bak");
         deleteQuietly(tmp);
         if (backup.isDirectory() && !dest.exists()) moveReplacing(backup, dest);   // a run that stopped between its two moves: the backup is the folder
         deleteQuietly(backup);
+        boolean newBase = destFresh || !base.isDirectory();   // the folder as it is now is the one before any kit placed over it
+        // the checks, before anything is written: the app's own patch tables are the base's
+        File kitPatches = new File(kit, "profile/patches.tsv");
+        if (kitPatches.isFile()) {
+            File own = new File(newBase ? dest : base, "patches.tsv");
+            String why = patchesProblem(meta.tierLevel, Files.readAllBytes(kitPatches.toPath()), own.isFile() ? sha256Hex(Files.readAllBytes(own.toPath())) : "");
+            if (why != null) throw new IOException("The .pnk kit of " + id + " was not used: " + why + ".");
+        }
+        File[] sets = new File(kit, "shaders").listFiles(File::isDirectory);
+        if (sets != null && sets.length > 1) {
+            throw new IOException("The .pnk kit of " + id + " has " + sets.length + " shader sets; this app takes a kit with one");
+        }
+        if (newBase) {
+            File baseTmp = confinedChild(gamesRoot, id + BASE_SUFFIX + ".tmp");
+            deleteQuietly(baseTmp);
+            Files.createDirectories(baseTmp.toPath());
+            if (dest.isDirectory()) copyExistingBaseDir(dest, baseTmp);
+            deleteQuietly(base);
+            moveReplacing(baseTmp, base);
+        }
         Files.createDirectories(tmp.toPath());
 
         boolean moved = false;
         try {
-            if (dest.isDirectory()) {
-                copyExistingBaseDir(dest, tmp);
-            }
+            copyExistingBaseDir(base, tmp);
 
             File srcGameTsv = firstReadableInside(kit, new File(kit, "profile/game.tsv"), new File(kit, "game.tsv"));
             File outGameTsv = confinedChild(tmp, "game.tsv");
@@ -448,9 +534,9 @@ public final class PnkStore {
                 writeSynthesizedGameTsv(outGameTsv, meta);
             }
 
-            copyAllowedPackDir(kit, new File(kit, "tables"), tmp);
-            copyAllowedPackDir(kit, new File(kit, "seeds"), tmp);
-            copyAllowedPackDir(kit, new File(kit, "profile"), tmp);
+            copyModule(kit, new File(kit, "profile"), tmp, true);
+            if (sets != null && sets.length == 1) copyModule(kit, sets[0], tmp, false);
+            copyModule(kit, new File(kit, "seeds"), tmp, false);
 
             if (dest.exists()) {
                 moveReplacing(dest, backup);
@@ -473,6 +559,26 @@ public final class PnkStore {
                 deleteQuietly(tmp);
             }
         }
+    }
+
+    /**
+     * A build of a game no `.pnk` kit is installed for (any more): the folder a kit was placed over goes back to its base (placeForPack), and the base goes.
+     * destFresh: the folder was just written from the APK's build kit, so only the base goes. Nothing happens when no kit was ever placed
+     */
+    public static void unplace(File repo, String titleId, boolean destFresh) throws IOException {
+        String id = requireTitleId(titleId);
+        File gamesRoot = new File(repo, "games");
+        File base = new File(gamesRoot, id + BASE_SUFFIX);
+        if (!base.isDirectory()) return;
+        if (!destFresh) {
+            File dest = confinedChild(gamesRoot, id);
+            File old = confinedChild(gamesRoot, id + ".pnk.bak");
+            deleteQuietly(old);
+            if (dest.exists()) moveReplacing(dest, old);
+            moveReplacing(base, dest);
+            deleteQuietly(old);
+        }
+        deleteQuietly(base);
     }
 
     /** Deletes a file or directory tree quietly without throwing. */
@@ -552,6 +658,11 @@ public final class PnkStore {
         return recordInstall(dir(c), probe, result);
     }
 
+    public static InstalledKit install(Context c, PnkImporter importer, PnkImporter.ProbeResult probe, File pnk, boolean allowTier2)
+            throws PnkImporter.PnkException, IOException {
+        return install(importer, probe, pnk, dir(c), allowTier2);
+    }
+
     public static InstalledKit installedMeta(Context c, String titleId) {
         return installedMeta(dir(c), titleId);
     }
@@ -568,8 +679,8 @@ public final class PnkStore {
         return remove(dir(c), titleId);
     }
 
-    public static void placeForPack(Context c, File repo, String titleId) throws IOException {
-        placeForPack(dir(c), repo, titleId);
+    public static void placeForPack(Context c, File repo, String titleId, boolean destFresh) throws IOException {
+        placeForPack(dir(c), repo, titleId, destFresh);
     }
 
     // ---- Internal helpers ----
@@ -628,27 +739,57 @@ public final class PnkStore {
         }
     }
 
-    private static void copyAllowedPackDir(File kitRoot, File srcDir, File tmpDest) throws IOException {
+    /**
+     * Copies a kit module's data files into the game's folder at their paths under srcDir: `.tsv` tables, and `.bin` seeds outside the profile. game.tsv is
+     * placed by placeForPack itself; patches.tsv only from the profile, after its check there
+     */
+    private static void copyModule(File kitRoot, File srcDir, File tmpDest, boolean profile) throws IOException {
         if (!srcDir.isDirectory()) return;
-        String kitCanon = kitRoot.getCanonicalPath();
-        String kitPrefix = kitCanon.endsWith(File.separator) ? kitCanon : kitCanon + File.separator;
-        if (!srcDir.getCanonicalPath().startsWith(kitPrefix)) {
+        if (!isInside(kitRoot, srcDir)) {
             throw new IOException("Kit subdirectory escapes kit directory: " + srcDir.getName());
         }
-        File[] children = srcDir.listFiles();
+        copyModule(kitRoot, srcDir, srcDir, tmpDest, profile);
+    }
+
+    private static void copyModule(File kitRoot, File top, File dir, File tmpDest, boolean profile) throws IOException {
+        File[] children = dir.listFiles();
         if (children == null) return;
+        Arrays.sort(children);
         for (File child : children) {
+            String rel = top.toPath().relativize(child.toPath()).toString().replace(File.separatorChar, '/');
             if (child.isDirectory()) {
-                copyAllowedPackDir(kitRoot, child, tmpDest);
+                copyModule(kitRoot, top, child, tmpDest, profile);
                 continue;
             }
-            String name = child.getName();
-            if (INSTALLED_META.equals(name) || "game.tsv".equalsIgnoreCase(name)) continue;
-            String lower = name.toLowerCase(Locale.ROOT);
-            if (!(lower.endsWith(".tsv") || lower.endsWith(".bin") || lower.endsWith(".toml"))) continue;
+            String lower = child.getName().toLowerCase(Locale.ROOT);
+            if (rel.equals("game.tsv") && profile || INSTALLED_META.equals(child.getName())) continue;
+            if (lower.equals("patches.tsv") && !(profile && rel.equals("patches.tsv"))) {
+                throw new IOException("The .pnk kit holds patch tables outside its profile (" + rel + ")");
+            }
+            if (!(lower.endsWith(".tsv") || !profile && lower.endsWith(".bin"))) continue;
             if (!isReadableInside(kitRoot, child)) continue;
-            Files.copy(child.toPath(), confinedChild(tmpDest, name).toPath(), StandardCopyOption.REPLACE_EXISTING);
+            File target = confinedChild(tmpDest, rel);
+            Files.createDirectories(target.getParentFile().toPath());
+            Files.copy(child.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    private static String sha256Hex(byte[] b) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(b);
+            StringBuilder out = new StringBuilder(64);
+            for (byte x : d) out.append(String.format(Locale.ROOT, "%02x", x));
+            return out.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static byte[] readAllBytes(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[1 << 16];
+        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        return out.toByteArray();
     }
 
     private static void copyGameTsvEnsuringModules(File srcGameTsv, File destGameTsv) throws IOException {

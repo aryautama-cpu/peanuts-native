@@ -1233,6 +1233,25 @@ public final class Kits {
                 : "its patches.tsv is not the app's own (patch tables change the game's code: only a checked kit may change them)";
     }
 
+    /**
+     * Why a .pnk kit of this trust tier cannot be installed for its patch tables, or null (PnkStore.patchesProblem, the rule of tablesProblem): the app's own
+     * patches.tsv of the game is the one in the APK's tools (a bundled APK) or the SHA-256 the APK lists (a remote one, whose tools.zip has none)
+     */
+    public static String pnkPatchesProblem(Context c, File pnk, String titleId, int tierLevel) throws IOException {
+        byte[] kitPatches;
+        try { kitPatches = PnkStore.kitPatchesOf(pnk); }
+        catch (java.util.zip.ZipException e) { return null; }   // not a zip: the library's own check says what it is
+        catch (IOException e) { return e.getMessage(); }
+        if (kitPatches == null || tierLevel < 2) return null;
+        String id = titleId.toUpperCase(java.util.Locale.ROOT), own = "";
+        boolean found = false;
+        try (ZipInputStream z = new ZipInputStream(c.getAssets().open("pack/tools.zip"))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) if (e.getName().equals(TOOLS_GAMES + id + "/patches.tsv")) { own = sha256(readAll(z)); found = true; break; }
+        } catch (FileNotFoundException e) { /* no tools in this APK: the list below */ }
+        if (!found) own = ownTables(c, id);
+        return PnkStore.patchesProblem(tierLevel, kitPatches, own);
+    }
+
     /** The SHA-256 (hex) of the APK's own patches.tsv of a game (BAKED_TABLES), "" when its profile has none, the APK does not list the game or has no such list */
     static String ownTables(Context c, String id) throws IOException {
         byte[] list;

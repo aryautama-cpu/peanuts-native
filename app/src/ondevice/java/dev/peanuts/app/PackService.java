@@ -721,15 +721,20 @@ public final class PackService extends Service {
             j.state("running", null, null);
             save(j, true);
             RewriteBeside.stopLeftover(besidePid(j));   // a rewrite an earlier packer process left running
+            boolean fresh = false;   // the game's folder was just written from the build kit
             if (dev.peanuts.build.Kits.remote()) {
                 // program n of a multi-program game (nextProgram, Ondevice.programDue) has a kit of its own, which the game's build gets with its own
                 // (BuildService.stepKit); one not on the phone yet (a build before that, a download that failed) is fetched here, else the job says why
                 if (!pnk && j.program() > 0 && dev.peanuts.build.Kits.kit(this, j.titleId()) == null)
                     dev.peanuts.build.Kits.fetch(this, j.titleId(), j.name(), (done, total) -> { }, line -> stepLog(j, line));
-                if (!pnk || dev.peanuts.build.Kits.kit(this, j.titleId()) != null)
+                if (!pnk || dev.peanuts.build.Kits.kit(this, j.titleId()) != null) {
                     dev.peanuts.build.Kits.place(this, PackNative.repo(), j.titleId());   // a remote APK's build kit, over the game's folder of the unpacked tools
+                    fresh = true;
+                }
             }
-            if (pnk) dev.peanuts.build.PnkStore.placeForPack(this, PackNative.repo(), j.titleId());   // the .pnk kit's tables and seeds over the game's folder, last: the player chose it
+            // the .pnk kit's tables and seeds over the game's folder, last: the player chose it. Without one (removed), the folder a kit was placed over is the APK's again
+            if (pnk) dev.peanuts.build.PnkStore.placeForPack(this, PackNative.repo(), j.titleId(), fresh);
+            else dev.peanuts.build.PnkStore.unplace(PackNative.repo(), j.titleId(), fresh);
             int i;
             while ((i = nextStep(j)) >= 0) {   // nextStep (the rewrite beside)
                 if (!waitWhileAuto(j)) break;

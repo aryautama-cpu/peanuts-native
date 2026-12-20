@@ -31,17 +31,23 @@ it, kept beside as `<title ID>.pnk-base`:
 - `profile/game.tsv` becomes the game's `game.tsv`, and the pack step writes the host's `profile.bin` from it (`--own-profile`,
   `scripts/pack_android.py`). A kit for a game the APK lacks therefore needs a `game.tsv` with the game's memory keys.
 - The other `.tsv` tables of `profile/`, the tables of the kit's one shader set (`shaders/<set>/`) and the seeds (`seeds/`), at their paths.
-- Code patches: a kit that is not signed may bring only the app's own `patches.tsv`, byte for byte, as an unsigned build kit
-  (`Kits.tablesProblem`). Any other is refused at import and again at the build. A `.py` file anywhere is refused.
+- Code: `game.tsv` is more than settings. Some of its rows change the game's code or write into its memory: the rows the rewriter reads
+  (`fps_decouple`, `variant`), the code plans and memory rows (`fpslocker_plan`, `aspect_plan`, `fps_steps`, `drs_ctl`, `window_fn` and the
+  others in `PnkStore.CODE_KEYS`) and `cheats`. A kit that is not signed must have the game's own rows of those keys, and only the app's own
+  `patches.tsv`, byte for byte, as an unsigned build kit (`Kits.tablesProblem`). Its `game.tsv` must also be UTF-8 text of this game. Any other
+  is refused at import (`Kits.pnkCodeProblem`) and again at the build. A `.py` file anywhere is refused.
 - Not placed: the kit's compiled `profile.bin`, `runtime.toml`, `patches.toml` and `anchors.toml`. Nothing in the packer or the host reads them,
   so of the capabilities a kit asks for only its game settings (`runtime_tuning`) do anything, and the sheet says so.
 
-A build of a game with no kit any more puts the APK's folder back (`PnkStore.unplace`).
+The pack records the kit it was built with (`pnk.tsv`: its id, version and content digest). A kit installed, updated or removed since makes the
+game need a build (`Kits.fix`), and a build of a game with no kit any more puts the APK's folder back (`PnkStore.unplace`) and drops a
+`profile.bin` the kit's build wrote.
 
 ## Trust
 
 The app bundles no key: its calls use an empty trust policy (`TrustPolicy::default()` in `crates/android-pack-jni/src/lib.rs`). So every
-kit, signed or not, is tier 2 on the phone and needs the player's yes. Bundling a root key is a separate change.
+kit, signed or not, is tier 2 on the phone and needs the player's yes on its sheet. The project's root key is made by the owner; bundling it
+is a separate change.
 
 ## Controller layouts
 

@@ -282,6 +282,14 @@ public final class PnkStore {
     /** What a build records when it starts (recordBuilt): never an identity, so the pack needs a build until the build ends and records the kit it placed */
     public static String pending(String identity) { return "pending " + identity; }
 
+    /**
+     * Whether a build that is resumed (Retry) started with another kit than the one placed now: its pack's record is pending with another identity. The steps it
+     * finished then used the other kit's tables, so they are made again; else the pack would mix two kits and its record would name only the second
+     */
+    public static boolean resumedWithOtherKit(String recorded, String identityNow) {
+        return recorded != null && recorded.startsWith("pending ") && !recorded.substring("pending ".length()).equals(identityNow);
+    }
+
     /** Records in the pack the kit its build uses (identity); no file for none, so a pack from before keeps meaning "built without a kit" */
     public static void recordBuilt(File pack, String identity) throws IOException {
         File f = new File(pack, BUILT_WITH);

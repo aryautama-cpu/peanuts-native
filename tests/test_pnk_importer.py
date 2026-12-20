@@ -948,6 +948,15 @@ public final class PnkImporterJvmTest {
         check(!PnkStore.changedSince(pnkRoot, idB, packB), "the record of the finished build is current");
         PnkStore.recordBuilt(packB, PnkStore.pending("none"));
         check(PnkStore.changedSince(pnkRoot, idB, packB), "a pending build without a kit needs a build too");
+        // Retry after the kit changed: a pending record of another kit makes the finished steps run again; the same kit resumes as it was
+        PnkStore.recordBuilt(packB, PnkStore.pending("peanuts/b 0.9.0 aaaa"));
+        check(PnkStore.resumedWithOtherKit(PnkStore.builtWith(packB), kitIdB), "resumed with an updated kit: its steps are made again");
+        PnkStore.recordBuilt(packB, PnkStore.pending(kitIdB));
+        check(!PnkStore.resumedWithOtherKit(PnkStore.builtWith(packB), kitIdB), "resumed with the same kit: the done steps stay");
+        check(PnkStore.resumedWithOtherKit(PnkStore.pending("none"), kitIdB) && PnkStore.resumedWithOtherKit(PnkStore.pending(kitIdB), "none"),
+                "a kit installed or removed during a failed build counts as another kit");
+        PnkStore.recordBuilt(packB, kitIdB);
+        check(!PnkStore.resumedWithOtherKit(PnkStore.builtWith(packB), "none"), "a finished build's record is no resume");
 
         System.out.println("ok");
     }

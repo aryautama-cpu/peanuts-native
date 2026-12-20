@@ -9,7 +9,7 @@ The Android port of the host: one launcher APK (`app`) that holds the host (buil
 | `scripts/pack_android.py` | the packer (on a computer, and the app's own: the same tools run in the app, ONDEVICE.md) |
 | `packer/android` | the app's packer, native side: embedded CPython (`libnxpack.so`), and `build.sh`, which makes the stage the APK takes |
 
-**License.** nxnative is MIT. The Android build includes Lossless Scaling frame generation ported from Eden ([`engine/gfx/vk_android/lsfg`](../engine/gfx/vk_android/lsfg/LICENSE.md)), which is GPL-3.0-or-later: **an APK built with it (the default) is GPL-3.0-or-later as a whole**; `-PnxLsfg=false` builds one without it. See [NOTICE.md](NOTICE.md). `Lossless.dll` is never in the repository or the APK.
+**License.** nxnative is MIT. The Android build includes Lossless Scaling frame generation ported from Eden ([`engine/gfx/vk_android/lsfg`](../engine/gfx/vk_android/lsfg/LICENSE.md)), which is GPL-3.0-or-later, and every APK carries the Rust library `libpeanuts_pack.so`, which links the GPL-3.0-only `pnk` crates: **every APK is GPL-3.0 only as a whole**; `-PnxLsfg=false` builds one without LSFG. See [NOTICE.md](NOTICE.md). `Lossless.dll` is never in the repository or the APK.
 
 ## The environment
 

@@ -120,6 +120,8 @@ class About(unittest.TestCase):
         self.assertIn('The project is licensed ' + rows['Banana Native'] + '.', readme)   # the README's sentence after the trim
         notice = (REPO / 'app/NOTICE.md').read_text(encoding='utf-8')
         self.assertIn('**The Android build that includes LSFG is ' + rows['Frame generation'] + '.**', notice)
+        self.assertEqual('GPL-3.0-only', rows['pnk crates'])   # the Rust library's kit crates, which make every APK GPL-3.0 only as a whole
+        self.assertIn('**Every APK is GPL-3.0 only, as a whole.**', notice)
         lsfg = (REPO / 'engine/gfx/vk_android/lsfg/LICENSE.md').read_text(encoding='utf-8')
         self.assertIn('# License of this folder: ' + rows['Frame generation'], lsfg)
 

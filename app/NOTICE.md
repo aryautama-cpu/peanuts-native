@@ -3,12 +3,15 @@
 Banana Native (the Android launcher in `app` and the host it builds, `libnxhost.so`) is based on [nxnative](https://github.com/seedds/nxnative) by seedds,
 which is MIT-licensed ([LICENSE](../LICENSE)).
 
+**Every APK is GPL-3.0 only, as a whole.** It carries the Rust library `libpeanuts_pack.so`, which links the GPL-3.0-only `pnk` crates (below), so
+the APK is distributed under the GNU General Public License, version 3, not "or later". The GPL-3.0-or-later parts named here keep that licence on their own.
+
 **The Android build that includes LSFG is GPL-3.0-or-later.** By default the host links Lossless Scaling frame generation, a C port of
 [Eden](https://git.eden-emu.dev/eden-emu/eden)'s implementation (itself based on [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk)), in
-[`engine/gfx/vk_android/lsfg`](../engine/gfx/vk_android/lsfg/LICENSE.md), licensed GPL-3.0-or-later. An APK or `libnxhost.so` built with it is therefore distributed as a
-whole under the GNU General Public License, version 3 or later ([COPYING](../engine/gfx/vk_android/lsfg/COPYING)); whoever passes such an APK on must offer its
+[`engine/gfx/vk_android/lsfg`](../engine/gfx/vk_android/lsfg/LICENSE.md), licensed GPL-3.0-or-later. A `libnxhost.so` built with it is therefore distributed as a
+whole under the GNU General Public License, version 3 or later ([COPYING](../engine/gfx/vk_android/lsfg/COPYING)), and an APK that carries it under version 3 only (above); whoever passes such an APK on must offer its
 complete source (this repository at the commit in the build tag). The MIT files keep their MIT license on their own; the rest of nxnative (the Mac and iPhone
-builds) stays MIT. `./gradlew apk -PnxLsfg=false` builds an APK without LSFG; it is still GPL-3.0-or-later as a whole when it carries the on-device packer, whose translator is GPL too (below).
+builds) stays MIT. `./gradlew apk -PnxLsfg=false` builds an APK without LSFG; it is still a GPL work as a whole when it carries the on-device packer, whose translator is GPL too (below), and GPL-3.0 only by the Rust library.
 
 **The shader translator is GPL-3.0-or-later as a whole.** It translates Switch 2 task and mesh programs with
 [`InstEmitAmpereMesh.cs`](../third_party/ryujinx/src/Ryujinx.Graphics.Shader/Instructions/InstEmitAmpereMesh.cs), ported from
@@ -52,7 +55,7 @@ permissive licences (the library links those its Android target needs: the proc-
 Local wireless play between devices runs on pokopia-native's co-op module (`engine/peanuts/coop`, its `windows/src/coop` at
 commit 035bd9c, MIT: "Copyright (c) 2026 the pokopia-native contributors" with the MIT permission notice in
 [`LICENSE`](../engine/peanuts/coop/LICENSE)), as [Recompia](https://github.com/Dittobyte/Recompia) carries it at 75dae2f2. Recompia's relay UDP
-extension in it (marked "relay UDP extension") comes from a GPL-3.0 repository, which the GPL-3.0-or-later APK already covers. What was left out and the
+extension in it (marked "relay UDP extension") comes from a GPL-3.0 repository, which the GPL-3.0 APK already covers. What was left out and the
 local changes are in the module's [README](../engine/peanuts/coop/README.md). Thanks to them.
 
 File-backed memory pools (the launcher's per-game **RAM saver (uses storage)**, `DM_MEM_FILEBACK`) come from [Anka Native](https://github.com/EddizEge/AnkaNative)

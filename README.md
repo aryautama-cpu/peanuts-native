@@ -158,5 +158,5 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### License
 
-The project is licensed GPL-3.0-or-later. Bundled components keep their own licenses: see `app/NOTICE.md` and
-`third_party/README.md`.
+The project is licensed GPL-3.0-or-later. The APK is distributed under GPL-3.0 only, as a whole: its Rust library links the `pnk` crates,
+which are GPL-3.0-only. Bundled components keep their own licenses: see `app/NOTICE.md` and `third_party/README.md`.

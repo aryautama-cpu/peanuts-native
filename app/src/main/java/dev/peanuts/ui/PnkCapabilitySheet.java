@@ -25,7 +25,7 @@ public final class PnkCapabilitySheet {
     private PnkCapabilitySheet() {}
 
     public interface Callback {
-        void onInstalled(PnkImporter.InstallResult result);
+        void onInstalled(dev.peanuts.build.PnkStore.InstalledKit kit);
         void onFailed(String code, String message);
         default void onCancelled() {}
     }
@@ -94,22 +94,23 @@ public final class PnkCapabilitySheet {
             body.note("No active holds declared.");
         }
 
-        // Requested capabilities and their tier gate state.
-        body.group(Sheet.heading(activity, "Requested capabilities"));
+        // What the kit asks to do, and whether this app does it (USED_CAPABILITY)
+        body.group(Sheet.heading(activity, "What the kit asks to do"));
         Map<String, PnkImporter.CapabilityState> caps = probe.capabilities.requestedCapabilities();
         if (caps.isEmpty()) {
-            body.under(PUi.body(activity, "No special capabilities requested."));
+            body.under(PUi.body(activity, "Nothing beyond its tables and settings."));
         } else {
             LinearLayout capCard = PUi.inner(activity, R.color.pn_tint);
             boolean first = true;
             for (Map.Entry<String, PnkImporter.CapabilityState> entry : caps.entrySet()) {
                 LinearLayout row = PUi.row(activity);
+                boolean used = USED_CAPABILITY.equals(entry.getKey());
                 TextView nameView = PUi.text(activity, capabilityLabel(entry.getKey()), 14, R.color.pn_text, 600);
                 TextView stateView = PUi.text(
                         activity,
-                        capabilityStateLabel(entry.getValue()),
+                        used ? "Used" : "Not used by this app",
                         13,
-                        capabilityStateColor(entry.getValue()),
+                        used ? R.color.pn_leaf : R.color.pn_text_2,
                         600);
                 stateView.setGravity(Gravity.END);
                 row.addView(nameView, PUi.weight());
@@ -217,7 +218,7 @@ public final class PnkCapabilitySheet {
                 boolean allowTier2 = tier2Confirmed[0];
                 new Thread(() -> {
                     try {
-                        PnkImporter.InstallResult res = importer.installKit(probe, pnkFile, destDir, allowTier2);
+                        dev.peanuts.build.PnkStore.InstalledKit res = dev.peanuts.build.PnkStore.install(importer, probe, pnkFile, destDir.getParentFile(), allowTier2);
                         activity.runOnUiThread(() -> {
                             boolean alive = !activity.isFinishing() && !activity.isDestroyed();
                             if (alive && dialog.isShowing()) {
@@ -227,6 +228,8 @@ public final class PnkCapabilitySheet {
                         });
                     } catch (PnkImporter.PnkException e) {
                         failed(activity, dialog, callback, e.code, e.getMessage());
+                    } catch (java.io.IOException e) {   // the kit could not be put in place: the one before (or none) stays
+                        failed(activity, dialog, callback, "io", e.getMessage());
                     } catch (RuntimeException | LinkageError e) {   // the sheet never stays stuck with its buttons off
                         failed(activity, dialog, callback, "native_error", e.toString());
                     }
@@ -332,66 +335,43 @@ public final class PnkCapabilitySheet {
             case NONE:
                 return "No changes detected.";
             case META_ONLY:
-                return "Metadata update only. Applies right away with no rebuild.";
+                return "Only the kit's name, version or notes change.";
             case PLAY_ONLY:
-                return "Settings and play profile update only. Applies on next launch with no rebuild.";
+                return "Changes the game's settings. Build the game again to use them.";
             case REBUILD_CONTENT:
-                return "Updates content recipes. Shaders and game code stay unchanged.";
             case REBUILD_SHADERS:
-                return "Updates shaders. Game code stays unchanged.";
+                return "Changes the game's tables. Build the game again to use them.";
             case REBUILD_CODE:
-                return "Rebuilds game code.";
+                return "Changes how the game's code is rewritten. Build the game again to use it.";
             case FRESH_INSTALL:
-                return "Fresh kit install for this game.";
+                return "A new kit for this game. Build the game to use it.";
             default:
                 return diff.impact;
         }
     }
 
+    /** The one capability this app applies: runtime tuning, the kit's game.tsv, from which the build makes the game's profile. The others (code patches,
+     * anchors, readers and the rest) nothing in the app or the host reads yet, so they do nothing, whatever the kit asks */
+    static final String USED_CAPABILITY = "runtime_tuning";
+
     private static String capabilityLabel(String key) {
         switch (key) {
             case "runtime_tuning":
-                return "Runtime tuning";
+                return "Game settings";
             case "typed_patches":
-                return "Typed patches";
+                return "Code patches";
             case "raw_code_cuts":
-                return "Raw code cuts";
+                return "Code cuts";
             case "content_recipes":
-                return "Content recipes";
+                return "Game file changes";
             case "native_screen_fill":
                 return "Screen fill";
             case "custom_readers":
-                return "Custom readers";
+                return "Companion readers";
             case "anchors":
-                return "Named anchors";
+                return "Code addresses";
             default:
                 return key;
-        }
-    }
-
-    private static String capabilityStateLabel(PnkImporter.CapabilityState state) {
-        switch (state) {
-            case AUTO_ALLOWED:
-                return "Allowed automatically";
-            case NOTICE_REQUIRED:
-                return "Notice required";
-            case OPT_IN_OFF_BY_DEFAULT:
-                return "Off by default";
-            default:
-                return "Not requested";
-        }
-    }
-
-    private static int capabilityStateColor(PnkImporter.CapabilityState state) {
-        switch (state) {
-            case AUTO_ALLOWED:
-                return R.color.pn_leaf;
-            case NOTICE_REQUIRED:
-                return R.color.pn_accent;
-            case OPT_IN_OFF_BY_DEFAULT:
-                return R.color.pn_danger;
-            default:
-                return R.color.pn_text_2;
         }
     }
 

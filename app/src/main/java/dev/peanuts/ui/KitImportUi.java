@@ -216,7 +216,7 @@ public final class KitImportUi {
             } catch (IOException | RuntimeException e) {
                 PnkStore.deleteQuietly(staged);
                 android.util.Log.w("peanuts", "pnk stage failed: " + e);
-                String msg = userErrorMessage(null, e);
+                String msg = userErrorMessage(null, null, e);
                 a.runOnUiThread(() -> {
                     if (a.isFinishing() || a.isDestroyed()) {
                         finishOnce.run();
@@ -289,6 +289,26 @@ public final class KitImportUi {
                 });
                 return;
             }
+            String patchesWhy;
+            try { patchesWhy = Kits.pnkPatchesProblem(app, staged, probe.titleId, probe.tier.level); }
+            catch (IOException e) { patchesWhy = "its patch tables could not be compared with the app's own (" + e.getMessage() + ")"; }
+            if (patchesWhy != null) {
+                PnkStore.deleteQuietly(staged);
+                String why = "This kit was not used: " + patchesWhy + ". Nothing was installed.";
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) {
+                        finishOnce.run();
+                        return;
+                    }
+                    Feel.refused(a);
+                    new Sheet(a).setTitle("Kit file not used")
+                            .setMessage(why)
+                            .setPositiveButton("OK", null)
+                            .setOnDismissListener(d -> finishOnce.run())
+                            .show();
+                });
+                return;
+            }
             File destDir = PnkStore.kitDir(app, probe.titleId);
             PnkImporter.DiffResult diff = null;
             try {
@@ -304,15 +324,9 @@ public final class KitImportUi {
                     return;
                 }
                 PnkCapabilitySheet.show(a, importer, staged, destDir, probe, finalDiff, new PnkCapabilitySheet.Callback() {
-                    @Override public void onInstalled(PnkImporter.InstallResult res) {
+                    @Override public void onInstalled(PnkStore.InstalledKit kit) {
                         new Thread(() -> {
-                            try {
-                                PnkStore.recordInstall(app, probe, res);
-                            } catch (IOException | RuntimeException e) {
-                                android.util.Log.w("peanuts", "PnkStore.recordInstall failed: " + e);
-                            } finally {
-                                PnkStore.deleteQuietly(staged);
-                            }
+                            PnkStore.deleteQuietly(staged);
                             try { Upstream.reloadProfiles(); }
                             catch (RuntimeException | LinkageError e) { android.util.Log.w("peanuts", "pnk " + probe.titleId + ": the game table was not read again: " + e); }
                             String kitControls;
@@ -348,8 +362,8 @@ public final class KitImportUi {
                             finishOnce.run();
                             return;
                         }
-                        String msg = userErrorMessage(code != null ? code : "native_error", null);
-                        new Sheet(a).setTitle("Kit file not used")
+                        String msg = userErrorMessage(code, message, null);
+                        new Sheet(a).setTitle("Kit not installed")
                                 .setMessage(msg)
                                 .setPositiveButton("OK", null)
                                 .setOnDismissListener(d -> finishOnce.run())
@@ -365,7 +379,7 @@ public final class KitImportUi {
         } catch (PnkImporter.PnkException e) {
             PnkStore.deleteQuietly(staged);
             android.util.Log.w("peanuts", "pnk probe failed [" + e.code + "]: " + e.getMessage());
-            String msg = userErrorMessage(e.code, e);
+            String msg = userErrorMessage(e.code, e.getMessage(), e);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) {
                     finishOnce.run();
@@ -381,7 +395,7 @@ public final class KitImportUi {
         } catch (RuntimeException e) {
             PnkStore.deleteQuietly(staged);
             android.util.Log.w("peanuts", "pnk probe failed (" + fileName + "): " + e);
-            String msg = userErrorMessage(null, e);
+            String msg = userErrorMessage(null, null, e);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) {
                     finishOnce.run();
@@ -397,45 +411,13 @@ public final class KitImportUi {
         }
     }
 
-    private static String userErrorMessage(String code, Throwable error) {
-        if (code != null) {
-            switch (code) {
-                case "native_unavailable":
-                    return "Kit verification is unavailable in this app build.";
-                case "tier_gate":
-                    return "Turn on the local or unsigned confirmation before installing this kit.";
-                case "size":
-                    return "This kit file is too large to import.";
-                case "io":
-                    return "This kit file could not be read.";
-                case "zip":
-                    return "This file is not a valid .pnk kit archive.";
-                case "manifest":
-                    return "This kit file is missing required details or has invalid entries.";
-                case "sig":
-                    return "This kit file's signature does not match its contents.";
-                case "revoked":
-                    return "The signing key for this kit has been revoked.";
-                case "expired":
-                    return "This kit's signature has expired.";
-                case "unknown_key":
-                    return "This kit was signed by an unrecognized key.";
-                case "baseline":
-                    return "This kit targets a different app baseline.";
-                case "json":
-                case "empty":
-                case "native_error":
-                    return "This kit file could not be verified.";
-                default:
-                    return "This kit file could not be used.";
-            }
-        }
-        if (error instanceof SecurityException) {
-            return "The app could not read the selected file.";
-        }
-        if (error instanceof IOException) {
-            return "This file could not be read or opened.";
-        }
+    /** What the player reads when a kit is not used: the library's own reason (pnk's error message), with a word of what to do for the few that need one */
+    static String userErrorMessage(String code, String message, Throwable error) {
+        if ("native_unavailable".equals(code)) return "This app build cannot read .pnk kits.";
+        if ("tier_gate".equals(code)) return "This kit is not signed. Turn on Allow this local or unsigned kit to install it.";
+        if (message != null && !message.trim().isEmpty()) return "This kit was not used: " + message.trim();
+        if (error instanceof SecurityException) return "The app could not read the selected file.";
+        if (error instanceof IOException) return "This file could not be read or opened.";
         return "This kit file could not be used.";
     }
 

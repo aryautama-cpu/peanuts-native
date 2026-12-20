@@ -1234,22 +1234,44 @@ public final class Kits {
     }
 
     /**
-     * Why a .pnk kit of this trust tier cannot be installed for its patch tables, or null (PnkStore.patchesProblem, the rule of tablesProblem): the app's own
-     * patches.tsv of the game is the one in the APK's tools (a bundled APK) or the SHA-256 the APK lists (a remote one, whose tools.zip has none)
+     * Why a .pnk kit of this trust tier cannot be installed, or null: its patch tables (PnkStore.patchesProblem, the rule of tablesProblem) and its game.tsv
+     * (PnkStore.gameTsvProblem: strict text of this game, and a kit that is not signed changes no row that writes into the code) against what the game's build
+     * has without it: the game's build kit on the phone (a remote APK), else the APK's tools. The packer checks the same again before it places the kit
      */
-    public static String pnkPatchesProblem(Context c, File pnk, String titleId, int tierLevel) throws IOException {
-        byte[] kitPatches;
-        try { kitPatches = PnkStore.kitPatchesOf(pnk); }
+    public static String pnkCodeProblem(Context c, File pnk, String titleId, int tierLevel) throws IOException {
+        byte[] kitPatches, kitGame;
+        try { kitPatches = PnkStore.kitPatchesOf(pnk); kitGame = PnkStore.kitGameTsvOf(pnk); }
         catch (java.util.zip.ZipException e) { return null; }   // not a zip: the library's own check says what it is
         catch (IOException e) { return e.getMessage(); }
-        if (kitPatches == null || tierLevel < 2) return null;
-        String id = titleId.toUpperCase(java.util.Locale.ROOT), own = "";
-        boolean found = false;
-        try (ZipInputStream z = new ZipInputStream(c.getAssets().open("pack/tools.zip"))) {
-            for (ZipEntry e; (e = z.getNextEntry()) != null; ) if (e.getName().equals(TOOLS_GAMES + id + "/patches.tsv")) { own = sha256(readAll(z)); found = true; break; }
-        } catch (FileNotFoundException e) { /* no tools in this APK: the list below */ }
-        if (!found) own = ownTables(c, id);
-        return PnkStore.patchesProblem(tierLevel, kitPatches, own);
+        String id = titleId.toUpperCase(java.util.Locale.ROOT);
+        Map<String, byte[]> base = baseFiles(c, id);
+        String why = PnkStore.gameTsvProblem(tierLevel, kitGame, base.get("game.tsv"), id);
+        if (why != null || kitPatches == null) return why;
+        byte[] own = base.get("patches.tsv");
+        return PnkStore.patchesProblem(tierLevel, kitPatches, own != null ? sha256(own) : ownTables(c, id));
+    }
+
+    /** The SHA-256 of the app's own patches.tsv of a game, for the packer when the game's folder has none to compare a .pnk kit's with: "" when it has none */
+    public static String ownPatchesSha256(Context c, String titleId) throws IOException {
+        byte[] own = baseFiles(c, titleId.toUpperCase(java.util.Locale.ROOT)).get("patches.tsv");
+        return own != null ? sha256(own) : ownTables(c, titleId.toUpperCase(java.util.Locale.ROOT));
+    }
+
+    /** game.tsv and patches.tsv of a game as a build has them without a .pnk kit: its build kit on the phone (a remote APK), else the APK's tools; a file neither has is left out */
+    private static Map<String, byte[]> baseFiles(Context c, String id) throws IOException {
+        Map<String, byte[]> out = new HashMap<>();
+        File k = remote() ? kit(c, id) : null;
+        String[] names = {KIT_GAMES + id + "/", TOOLS_GAMES + id + "/"};
+        try (ZipInputStream z = k != null ? new ZipInputStream(new FileInputStream(k)) : new ZipInputStream(c.getAssets().open("pack/tools.zip"))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                for (String pre : names) {
+                    if (!e.getName().startsWith(pre)) continue;
+                    String rest = e.getName().substring(pre.length());
+                    if (rest.equals("game.tsv") || rest.equals("patches.tsv")) out.put(rest, readAll(z));
+                }
+            }
+        } catch (FileNotFoundException e) { /* no tools in this APK */ }
+        return out;
     }
 
     /** The SHA-256 (hex) of the APK's own patches.tsv of a game (BAKED_TABLES), "" when its profile has none, the APK does not list the game or has no such list */
@@ -1470,9 +1492,11 @@ public final class Kits {
      * changed (the newer kit's codeKey against the one the pack's record names); {@link #FIX_SHADERS} when only the shader inputs did (its digest against the
      * stamp of the pack's library); {@link #FIX_BUILD} when both did or either cannot be told (no stamp, a record or kit from before these keys): both steps, as
      * before; {@link #FIX_PENDING} when only the newer kit is not on the phone yet and downloads are allowed (KitsAhead.judged brings it; the cover does not ask
-     * meanwhile), FIX_BUILD for that while they are not, so a fix is never hidden. null when none or the pack keeps no record
+     * meanwhile), FIX_BUILD for that while they are not, so a fix is never hidden. null when none or the pack keeps no record. FIX_BUILD first, in every APK,
+     * when the pack was built with another .pnk kit than the game has now, or none (PnkStore.changedSince)
      */
     public static String fix(Context c, String titleId, File pack) {
+        if (PnkStore.changedSince(c, titleId, pack)) return FIX_BUILD;   // a .pnk kit installed, updated or removed since the pack was built (PnkStore.recordBuilt), in every APK
         if (!remote()) return null;
         File f = kept(pack, RECORD);
         Kit k = f == null ? null : manifest(c).get(titleId);

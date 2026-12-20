@@ -733,8 +733,11 @@ public final class PackService extends Service {
                 }
             }
             // the .pnk kit's tables and seeds over the game's folder, last: the player chose it. Without one (removed), the folder a kit was placed over is the APK's again
-            if (pnk) dev.peanuts.build.PnkStore.placeForPack(this, PackNative.repo(), j.titleId(), fresh);
+            if (pnk) dev.peanuts.build.PnkStore.placeForPack(dev.peanuts.build.PnkStore.dir(this), PackNative.repo(), j.titleId(), fresh,
+                    dev.peanuts.build.Kits.ownPatchesSha256(this, j.titleId()));
             else dev.peanuts.build.PnkStore.unplace(PackNative.repo(), j.titleId(), fresh);
+            // the kit this build uses, in the pack: a kit installed, updated or removed since makes the pack need a build (Kits.fix, Ondevice)
+            dev.peanuts.build.PnkStore.recordBuilt(j.pack(), dev.peanuts.build.PnkStore.identity(dev.peanuts.build.PnkStore.dir(this), j.titleId()));
             int i;
             while ((i = nextStep(j)) >= 0) {   // nextStep (the rewrite beside)
                 if (!waitWhileAuto(j)) break;

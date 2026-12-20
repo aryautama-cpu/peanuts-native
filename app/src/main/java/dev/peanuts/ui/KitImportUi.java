@@ -290,8 +290,8 @@ public final class KitImportUi {
                 return;
             }
             String patchesWhy;
-            try { patchesWhy = Kits.pnkPatchesProblem(app, staged, probe.titleId, probe.tier.level); }
-            catch (IOException e) { patchesWhy = "its patch tables could not be compared with the app's own (" + e.getMessage() + ")"; }
+            try { patchesWhy = Kits.pnkCodeProblem(app, staged, probe.titleId, probe.tier.level); }
+            catch (IOException e) { patchesWhy = "its tables could not be compared with the app's own (" + e.getMessage() + ")"; }
             if (patchesWhy != null) {
                 PnkStore.deleteQuietly(staged);
                 String why = "This kit was not used: " + patchesWhy + ". Nothing was installed.";

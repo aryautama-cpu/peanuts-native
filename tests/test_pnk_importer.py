@@ -756,18 +756,18 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(kitPatchesB.getParentFile().toPath());
         Files.writeString(kitPatchesB.toPath(), "evil\n", StandardCharsets.UTF_8);
         boolean refused = false;
-        try { PnkStore.placeForPack(ctx, packRepo, idB, true); } catch (IOException expected) { refused = expected.getMessage().contains("patches.tsv"); }
+        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (IOException expected) { refused = expected.getMessage().contains("patches.tsv"); }
         check(refused && "apk_b\n".equals(Files.readString(new File(existingB, "patches.tsv").toPath(), StandardCharsets.UTF_8)),
                 "an unsigned kit's own patches.tsv is refused and the app's stays");
         Files.writeString(kitPatchesB.toPath(), "apk_b\n", StandardCharsets.UTF_8);
-        PnkStore.placeForPack(ctx, packRepo, idB, true);
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true);
         check("apk_b\n".equals(Files.readString(new File(existingB, "patches.tsv").toPath(), StandardCharsets.UTF_8)), "the app's own patches.tsv byte for byte passes");
         Files.delete(kitPatchesB.toPath());
         File stray = new File(kdB, "shaders/base/patches.tsv");
         Files.createDirectories(stray.getParentFile().toPath());
         Files.writeString(stray.toPath(), "evil\n", StandardCharsets.UTF_8);
         boolean strayRefused = false;
-        try { PnkStore.placeForPack(ctx, packRepo, idB, true); } catch (IOException expected) { strayRefused = true; }
+        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (IOException expected) { strayRefused = true; }
         check(strayRefused, "patch tables outside the profile are refused");
         PnkStore.deleteQuietly(new File(kdB, "shaders"));
         File strayPnk = workDir.resolve("stray.pnk").toFile();
@@ -785,7 +785,7 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(existingB.toPath());
         Files.writeString(new File(existingB, "shader_map.tsv").toPath(), "base_b\n", StandardCharsets.UTF_8);
         Files.writeString(new File(existingB, "game.tsv").toPath(), "title_id\t0x" + idB + "\nname\tBase B\n", StandardCharsets.UTF_8);
-        PnkStore.placeForPack(ctx, packRepo, idB, true);
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true);
         check("base_b\n".equals(Files.readString(new File(existingB, "shader_map.tsv").toPath(), StandardCharsets.UTF_8)),
                 "runtime-only .pnk must keep existing shader_map.tsv");
         check(Files.readString(new File(existingB, "game.tsv").toPath(), StandardCharsets.UTF_8).contains("name\tBase B"),
@@ -793,7 +793,7 @@ public final class PnkImporterJvmTest {
 
         // Synthesized game.tsv for a brand-new unsupported game (idB without pre-existing directory).
         PnkStore.deleteQuietly(existingB);
-        PnkStore.placeForPack(ctx, packRepo, idB, true);
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true);
         String synthTsv = Files.readString(new File(existingB, "game.tsv").toPath(), StandardCharsets.UTF_8);
         check(synthTsv.contains("title_id\t0x" + idB) && synthTsv.contains("modules\tmain"),
                 "synthesized game.tsv: " + synthTsv);
@@ -804,7 +804,7 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(bakDir.toPath());
         Files.writeString(new File(bakDir, "patches.py").toPath(), "# kept\n", StandardCharsets.UTF_8);
         Files.write(new File(bakDir, "empty.tsv").toPath(), new byte[0]);
-        PnkStore.placeForPack(ctx, packRepo, idB, true);
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true);
         check(new File(existingB, "patches.py").isFile() && new File(existingB, "empty.tsv").isFile() && !bakDir.exists(),
                 "an interrupted run's backup is the game's folder again, its empty files kept");
 
@@ -820,6 +820,83 @@ public final class PnkImporterJvmTest {
         check(pyRejected, "placeForPack must reject any .py inside kitDir");
         check(new File(apkGameDir, "patches.py").isFile(), "existing pack repo preserved when .py rejected");
         check(!new File(packRepo, "games/" + idA + ".pnk.tmp").exists(), "no .pnk.tmp left behind");
+
+        // #2063 for game.tsv: a kit that is not signed changes no row that changes the game's code or writes into its memory (PnkStore.CODE_KEYS)
+        String baseTsv = "title_id\t" + idB + "\nname\tBeta\nstatus\tbring-up\nfps_steps\t0 0x10 1 2 0x20\n";
+        byte[] baseBytes = baseTsv.getBytes(StandardCharsets.UTF_8);
+        check(PnkStore.gameTsvProblem(2, (baseTsv + "window_fn\t0 0x100 0x200 1280 720\n").getBytes(StandardCharsets.UTF_8), baseBytes, idB) != null,
+                "tier 2: a window_fn row the base lacks is refused");
+        check(PnkStore.gameTsvProblem(2, ("title_id\t0x" + idB + "\nname\tBeta, the kit's\nfps_steps\t 0 0x10 1 2 0x20 \ngpu_timestamps\tsegment\n").getBytes(StandardCharsets.UTF_8), baseBytes, idB) == null,
+                "tier 2: an fps_steps row equal to the base's passes, and other keys change freely");
+        check(PnkStore.gameTsvProblem(2, "name\tBeta\n".getBytes(StandardCharsets.UTF_8), baseBytes, idB) != null, "tier 2: dropping the base's fps_steps row is a change too");
+        check(PnkStore.gameTsvProblem(0, (baseTsv + "window_fn\t0 0x100 0x200 1280 720\n").getBytes(StandardCharsets.UTF_8), baseBytes, idB) == null, "a signed kit may change them");
+        check(PnkStore.gameTsvProblem(0, "title_id\t0100000000010000\n".getBytes(StandardCharsets.UTF_8), null, idB) != null, "a game.tsv of another game is refused");
+        check(PnkStore.gameTsvProblem(0, new byte[] {(byte) 0xff, 'a'}, null, idB) != null, "a game.tsv that is not UTF-8 is refused");
+        check(PnkStore.gameTsvProblem(0, "Bad Key\tx\n".getBytes(StandardCharsets.UTF_8), null, idB) != null, "a row that is not a key is refused");
+        check(PnkStore.gameTsvProblem(2, ("title_id\t" + idB + "\nwindow_fn\t0 1 2 3 4\n").getBytes(StandardCharsets.UTF_8), null, idB) != null,
+                "tier 2, a game the app lacks: no code rows at all");
+        File folderB = new File(packRepo, "games/" + idB);
+        PnkStore.deleteQuietly(folderB);
+        PnkStore.deleteQuietly(new File(packRepo, "games/" + idB + ".pnk-base"));
+        Files.createDirectories(folderB.toPath());
+        Files.write(new File(folderB, "game.tsv").toPath(), baseBytes);
+        File kitGameB = new File(kdB, "profile/game.tsv");
+        Files.createDirectories(kitGameB.getParentFile().toPath());
+        Files.writeString(kitGameB.toPath(), baseTsv + "window_fn\t0 0x100 0x200 1280 720\n", StandardCharsets.UTF_8);
+        boolean codeRefused = false;
+        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (IOException expected) { codeRefused = expected.getMessage().contains("window_fn"); }
+        check(codeRefused && Files.readString(new File(folderB, "game.tsv").toPath(), StandardCharsets.UTF_8).equals(baseTsv)
+                && !new File(packRepo, "games/" + idB + ".pnk-base").exists(), "placeForPack refuses an unsigned kit's window_fn row before writing anything");
+        Files.writeString(kitGameB.toPath(), baseTsv + "present_interval\tgame\n", StandardCharsets.UTF_8);
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true);
+        check(Files.readString(new File(folderB, "game.tsv").toPath(), StandardCharsets.UTF_8).contains("present_interval"), "the same kit without the code row is placed");
+
+        // A remote APK's folder without patches.tsv: the app's own SHA-256 is the one compared (appPatchesSha256), and none at all says so
+        File patchesB = new File(kdB, "profile/patches.tsv");
+        Files.writeString(patchesB.toPath(), "own\n", StandardCharsets.UTF_8);
+        String ownSha;
+        {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest("own\n".getBytes(StandardCharsets.UTF_8));
+            StringBuilder b = new StringBuilder();
+            for (byte x : d) b.append(String.format("%02x", x));
+            ownSha = b.toString();
+        }
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true, ownSha);
+        check(new File(folderB, "patches.tsv").isFile(), "the app's own patches.tsv by its SHA-256 passes where the folder has none");
+        String noneWhy = PnkStore.patchesProblem(2, "own\n".getBytes(StandardCharsets.UTF_8), "");
+        check(noneWhy != null && noneWhy.contains("has none"), "patch tables for a game the app has none for: said so, " + noneWhy);
+        Files.delete(patchesB.toPath());
+
+        // A kit installed, updated or removed makes the pack need a build: the pack records the kit it was built with (recordBuilt, identity)
+        File packB = workDir.resolve("pack_b").toFile();
+        Files.createDirectories(packB.toPath());
+        String idNow = PnkStore.identity(pnkRoot, idB);
+        check(!"none".equals(idNow) && PnkStore.changedSince(pnkRoot, idB, packB), "a pack built before the kit was installed needs a build");
+        PnkStore.recordBuilt(packB, idNow);
+        check(!PnkStore.changedSince(pnkRoot, idB, packB) && PnkStore.builtWith(packB).equals(idNow), "built with the kit installed: current");
+        Files.createDirectories(new File(kdB, "seeds").toPath());
+        Files.writeString(new File(kdB, "seeds/new.bin").toPath(), "x", StandardCharsets.UTF_8);
+        PnkStore.recordInstall(pnkRoot, probeB, instB);   // an update: other content, same id and version
+        check(PnkStore.changedSince(pnkRoot, idB, packB), "a kit update needs a build");
+        PnkStore.recordBuilt(packB, PnkStore.identity(pnkRoot, idB));
+        PnkStore.remove(pnkRoot, idB);
+        check("none".equals(PnkStore.identity(pnkRoot, idB)) && PnkStore.changedSince(pnkRoot, idB, packB), "a removed kit needs a build");
+        PnkStore.recordBuilt(packB, "none");
+        check(!new File(packB, PnkStore.BUILT_WITH).exists() && !PnkStore.changedSince(pnkRoot, idB, packB), "built without a kit: no record, current");
+
+        // install: a run that stopped between its two renames left only <id>.old: it is the installed kit again, and an install that fails keeps it
+        File oldB = new File(pnkRoot, idB + ".old");
+        Files.createDirectories(oldB.toPath());
+        Files.writeString(new File(oldB, "kept.tsv").toPath(), "k\n", StandardCharsets.UTF_8);
+        PnkImporter failing = new PnkImporter(new PnkImporter.Backend() {
+            @Override public String probeKit(String p) { return "{}"; }
+            @Override public String installKit(String p, String d, boolean t) { return "{\"ok\":false,\"code\":\"zip\",\"error\":\"broken\"}"; }
+            @Override public String compileProfile(String a, String b) { return "{}"; }
+            @Override public String diffKitImpact(String a, String b) { return "{}"; }
+        });
+        boolean failed = false;
+        try { PnkStore.install(failing, probeB, workDir.resolve("x.pnk").toFile(), pnkRoot, true); } catch (PnkImporter.PnkException expected) { failed = true; }
+        check(failed && new File(PnkStore.kitDir(pnkRoot, idB), "kept.tsv").isFile() && !oldB.exists(), "the stopped run's kit is back and a failed install keeps it");
 
         System.out.println("ok");
     }
@@ -888,6 +965,19 @@ class PnkImporterTests(unittest.TestCase):
             for quoted in re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', text):
                 for forbidden in ("\u2014", "\u2013", "\u00b7", "\u2022", "!"):
                     self.assertNotIn(forbidden, quoted, f"forbidden UI glyph {forbidden!r} in {path.name}: {quoted}")
+
+    def test_code_keys_are_one_list(self):
+        """PnkStore.CODE_KEYS, the game.tsv keys an unsigned .pnk kit may not change, holds every key Kits keeps for code: WRITES_KEYS (index columns the host
+        writes into the code) and KEYED_ROWS but build (the rows the rewriter reads), and each is a key the profiles' reference names"""
+        store = PNK_STORE_JAVA.read_text(encoding="utf-8")
+        code = set(re.findall(r'"([a-z_0-9]+)"', re.search(r'CODE_KEYS = Collections\.unmodifiableList\(Arrays\.asList\(([^;]*)\)\);', store, re.S).group(1)))
+        kits = KITS_JAVA.read_text(encoding="utf-8")
+        writes = set(re.findall(r'"([a-z_0-9]+)"', re.search(r'WRITES_KEYS = \{([^}]*)\}', kits).group(1)))
+        keyed = set(re.findall(r'"([a-z_0-9]+)"', re.search(r'KEYED_ROWS = Arrays\.asList\(([^)]*)\)', kits).group(1))) - {"build"}
+        self.assertEqual(set(), (writes | keyed) - code)
+        readers = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("games/README.md", "games/game.py", "app/build.gradle"))
+        for key in code:
+            self.assertTrue(f"`{key}`" in readers or f"'{key}'" in readers or f'"{key}"' in readers, key + ": no game.tsv key of that name in games/README.md, game.py or build.gradle")
 
     def test_baseline_window_is_the_apps(self):
         """The library's [F .. E] (crates/android-pack-jni/src/lib.rs) is packer/env_switches.py's window(): a kit's baseline is judged against the default gates this app has"""

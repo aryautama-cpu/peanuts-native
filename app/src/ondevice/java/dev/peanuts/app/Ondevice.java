@@ -630,7 +630,8 @@ final class Ondevice {
             if (f.pack != null) {
                 File pd = f.packDir;
                 String lp = PackCheck.shaders(pd, r.titleId);
-                boolean code = f.build != null || again && !Boolean.TRUE.equals(f.code), shaders = lp != null;
+                boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, r.titleId, pd);   // a .pnk kit installed, updated or removed since this build: both steps again
+                boolean code = f.build != null || again && !Boolean.TRUE.equals(f.code) || kitChanged, shaders = lp != null || kitChanged;
                 if (!code && !shaders) { adopt(r, pd, false, false); return; }
                 Runnable redo = () -> adopt(r, pd, code, shaders);
                 if (start) { redo.run(); return; }

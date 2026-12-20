@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -186,6 +187,7 @@ public final class PnkStore {
         File dest = kitDir(pnkRoot, id);
         File fresh = confinedChild(pnkRoot, id + ".new"), old = confinedChild(pnkRoot, id + ".old");
         deleteQuietly(fresh);
+        if (old.isDirectory() && !dest.exists()) moveReplacing(old, dest);   // a run that stopped between its two renames: the old folder is the kit
         deleteQuietly(old);
         boolean done = false;
         try {
@@ -217,6 +219,81 @@ public final class PnkStore {
         return writeMeta(dir, id, probe, result);
     }
 
+    /** SHA-256 (hex) over the kit folder's files, each as its path, NUL, its bytes, in path order; `.installed.json` left out */
+    static String contentDigest(File dir) throws IOException {
+        List<File> files = new ArrayList<>();
+        collectFiles(dir, files);
+        files.sort(Comparator.comparing(f -> rel(dir, f)));
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            for (File f : files) {
+                if (rel(dir, f).equals(INSTALLED_META)) continue;
+                md.update(rel(dir, f).getBytes(StandardCharsets.UTF_8));
+                md.update((byte) 0);
+                md.update(Files.readAllBytes(f.toPath()));
+            }
+            StringBuilder out = new StringBuilder(64);
+            for (byte x : md.digest()) out.append(String.format(Locale.ROOT, "%02x", x));
+            return out.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void collectFiles(File dir, List<File> out) {
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File c : children) {
+            if (c.isDirectory()) collectFiles(c, out);
+            else if (c.isFile()) out.add(c);
+        }
+    }
+
+    private static String rel(File dir, File f) { return dir.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/'); }
+
+    /** The pack's record of the .pnk kit it was built with (identity), written by the packer when it places or unplaces a kit (recordBuilt) */
+    public static final String BUILT_WITH = "pnk.tsv";
+
+    /**
+     * Which .pnk kit a build of the game uses now: "<kit id> <version> <content SHA-256>", or "none". A pack built with another (recordBuilt, builtWith)
+     * needs a build: a kit installed, updated or removed changes what the build places (Kits.fix, Ondevice)
+     */
+    public static String identity(File pnkRoot, String titleId) {
+        InstalledKit meta = installedMeta(pnkRoot, titleId);
+        if (meta == null) return "none";
+        String digest = null;
+        try {
+            JSONObject obj = new JSONObject(new String(Files.readAllBytes(new File(kitDir(pnkRoot, meta.titleId), INSTALLED_META).toPath()), StandardCharsets.UTF_8));
+            digest = optNullable(obj, "content_sha256");
+        } catch (Exception e) { /* an unreadable record (org.json's JSONException is checked on Android): read below as unknown */ }
+        return meta.id + " " + meta.version + " " + (digest == null ? "unknown" : digest);
+    }
+
+    /** The kit a pack was built with ("none": no kit, also a pack from before this record) */
+    public static String builtWith(File pack) {
+        File f = pack == null ? null : new File(pack, BUILT_WITH);
+        if (f == null || !f.isFile()) return "none";
+        try {
+            for (String l : new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")) if (l.startsWith("kit\t")) return l.substring(4).trim();
+        } catch (IOException e) { return "unknown"; }
+        return "none";
+    }
+
+    /** Records in the pack the kit its build uses (identity); no file for none, so a pack from before keeps meaning "built without a kit" */
+    public static void recordBuilt(File pack, String identity) throws IOException {
+        File f = new File(pack, BUILT_WITH);
+        if ("none".equals(identity)) { Files.deleteIfExists(f.toPath()); return; }
+        Files.createDirectories(pack.toPath());
+        File tmp = File.createTempFile(".pnk-", ".tmp", pack);
+        Files.write(tmp.toPath(), ("# the .pnk build kit this pack was built with (dev.peanuts.build.PnkStore.identity): id, version, content SHA-256\nkit\t" + identity + "\n").getBytes(StandardCharsets.UTF_8));
+        moveReplacing(tmp, f);
+    }
+
+    /** Whether the game's pack was built with another .pnk kit than the one installed now (or with one, and none is installed now, or the other way round) */
+    public static boolean changedSince(File pnkRoot, String titleId, File pack) {
+        return pack != null && isValidTitleId(titleId) && !builtWith(pack).equals(identity(pnkRoot, titleId));
+    }
+
     private static InstalledKit writeMeta(File dir, String id, PnkImporter.ProbeResult probe, PnkImporter.InstallResult result) throws IOException {
         String profileBin = result.profileBinPath == null ? null : "profile/profile.bin";   // relative: the library named the folder it unpacked into
         long now = System.currentTimeMillis();
@@ -234,6 +311,7 @@ public final class PnkStore {
             obj.put("compat_status", probe.compatStatus != null ? probe.compatStatus : JSONObject.NULL);
             obj.put("profile_bin_path", profileBin != null ? profileBin : JSONObject.NULL);
             obj.put("installed_at_ms", now);
+            obj.put("content_sha256", contentDigest(dir));
         } catch (JSONException e) {
             throw new IOException("Failed to serialize kit metadata", e);
         }
@@ -449,7 +527,73 @@ public final class PnkStore {
      */
     public static String patchesProblem(int tierLevel, byte[] kitPatches, String ownSha256) {
         if (kitPatches == null || tierLevel < 2) return null;
+        if (ownSha256 == null || ownSha256.isEmpty()) return "it is not signed and brings code patches (patches.tsv) for a game this app has none for: only a signed kit may add them";
         return sha256Hex(kitPatches).equals(ownSha256) ? null : UNSIGNED_PATCHES;
+    }
+
+    /**
+     * The game.tsv keys whose rows change the game's code or write into its memory, which only a signed kit may change (the #2063 rule of patches.tsv, for
+     * game.tsv): the rows the rewriter reads besides the build rows (Kits.KEYED_ROWS: fps_decouple, variant, variant_romfs), the rows the host writes into the
+     * code from the index (Kits.WRITES_KEYS, and the older names fps_plan and fps_memory), and the rows the host's profile.bin carries as addresses or code words
+     * (gen_runtime_profile.py: window_fn, fps_steps, drs_ctl; devtools; option_patch; fpslocker; cheats). One list: Kits.WRITES_KEYS and KEYED_ROWS are held to it
+     * by tests/test_pnk_importer.py. build rows are not in it: they name a game version, and a kit for a game the app lacks needs them
+     */
+    public static final List<String> CODE_KEYS = Collections.unmodifiableList(Arrays.asList(
+            "fps_decouple", "variant", "variant_romfs",
+            "fpslocker_plan", "fps_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor",
+            "fpslocker", "fps_memory", "window_fn", "fps_steps", "drs_ctl", "devtools", "option_patch", "cheats"));
+
+    /**
+     * Why a kit's game.tsv cannot be placed, or null: it must be UTF-8 text without NUL, every row a key and its values, a title_id or program_id row of this
+     * game only (the checks of an unsigned build kit, Kits.unsignedInfo); and a kit that is not signed (tier 2) must have the base's rows of every CODE_KEYS key,
+     * cells compared stripped. base: the game.tsv the game's folder has without the kit (the APK's or its build kit's), null when there is none
+     */
+    public static String gameTsvProblem(int tierLevel, byte[] kitGameTsv, byte[] base, String titleId) {
+        if (kitGameTsv == null) return null;
+        String id = requireTitleId(titleId), text;
+        try {
+            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(kitGameTsv)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) { return "its game.tsv is not UTF-8 text"; }
+        if (text.indexOf('\0') >= 0) return "its game.tsv is not text";
+        int n = 0;
+        for (String l : text.split("\n", -1)) {
+            n++;
+            String line = l.endsWith("\r") ? l.substring(0, l.length() - 1) : l;
+            if (line.trim().isEmpty() || line.trim().startsWith("#")) continue;
+            String key = line.split("\t", -1)[0].trim();
+            if (!key.matches("[a-z][a-z0-9_]*")) return "its game.tsv has a row that is not a key and its values (line " + n + ")";
+            String value = line.indexOf('\t') < 0 ? "" : line.substring(line.indexOf('\t') + 1).trim();
+            String bare = value.regionMatches(true, 0, "0x", 0, 2) ? value.substring(2) : value;
+            if ((key.equals("title_id") || key.equals("program_id")) && !bare.equalsIgnoreCase(id)) return "its game.tsv is of another game (" + key + " " + value + ")";
+        }
+        if (tierLevel < 2) return null;
+        Map<String, List<String>> mine = codeRows(kitGameTsv), theirs = codeRows(base);
+        for (String key : CODE_KEYS)
+            if (!mine.getOrDefault(key, Collections.emptyList()).equals(theirs.getOrDefault(key, Collections.emptyList())))
+                return "it is not signed and changes the game's " + key + " rows in game.tsv, which change the game's code or write into its memory: only a signed kit may change them";
+        return null;
+    }
+
+    /** game.tsv's rows of each CODE_KEYS key, cells stripped, in file order */
+    private static Map<String, List<String>> codeRows(byte[] gameTsv) {
+        Map<String, List<String>> out = new java.util.HashMap<>();
+        if (gameTsv == null) return out;
+        for (String l : new String(gameTsv, StandardCharsets.UTF_8).split("\n")) {
+            String[] c = l.split("\t", -1);
+            for (int i = 0; i < c.length; i++) c[i] = c[i].trim();
+            if (c.length > 0 && CODE_KEYS.contains(c[0])) out.computeIfAbsent(c[0], k -> new ArrayList<>()).add(String.join("\t", c));
+        }
+        return out;
+    }
+
+    /** A .pnk file's profile/game.tsv before it is installed, null when it has none */
+    public static byte[] kitGameTsvOf(File pnk) throws IOException {
+        try (ZipFile zip = new ZipFile(pnk)) {
+            java.util.zip.ZipEntry e = zip.getEntry("profile/game.tsv");
+            if (e == null) return null;
+            try (InputStream in = zip.getInputStream(e)) { return readAllBytes(in); }
+        }
     }
 
     /** A .pnk file's profile/patches.tsv before it is installed, null when it has none; a patches.tsv outside profile/ is refused (IOException) */
@@ -478,6 +622,14 @@ public final class PnkStore {
      * `.toml` files are not placed: nothing in the packer or the host reads them
      */
     public static void placeForPack(File pnkRoot, File repo, String titleId, boolean destFresh) throws IOException {
+        placeForPack(pnkRoot, repo, titleId, destFresh, null);
+    }
+
+    /**
+     * placeForPack; appPatchesSha256: the SHA-256 of the app's own patches.tsv of the game when the game's folder has none to compare with (a remote APK's tools
+     * hold none, and no build kit of the game was placed), "" when the app has none, null to go by the folder alone
+     */
+    public static void placeForPack(File pnkRoot, File repo, String titleId, boolean destFresh, String appPatchesSha256) throws IOException {
         Objects.requireNonNull(pnkRoot, "pnkRoot");
         Objects.requireNonNull(repo, "repo");
         String id = requireTitleId(titleId);
@@ -502,12 +654,18 @@ public final class PnkStore {
         deleteQuietly(backup);
         boolean newBase = destFresh || !base.isDirectory();   // the folder as it is now is the one before any kit placed over it
         // the checks, before anything is written: the app's own patch tables are the base's
+        File baseNow = newBase ? dest : base;
         File kitPatches = new File(kit, "profile/patches.tsv");
         if (kitPatches.isFile()) {
-            File own = new File(newBase ? dest : base, "patches.tsv");
-            String why = patchesProblem(meta.tierLevel, Files.readAllBytes(kitPatches.toPath()), own.isFile() ? sha256Hex(Files.readAllBytes(own.toPath())) : "");
+            File own = new File(baseNow, "patches.tsv");
+            String ownSha = own.isFile() ? sha256Hex(Files.readAllBytes(own.toPath())) : appPatchesSha256 != null ? appPatchesSha256 : "";
+            String why = patchesProblem(meta.tierLevel, Files.readAllBytes(kitPatches.toPath()), ownSha);
             if (why != null) throw new IOException("The .pnk kit of " + id + " was not used: " + why + ".");
         }
+        File kitGame = new File(kit, "profile/game.tsv"), baseGame = new File(baseNow, "game.tsv");
+        String gameWhy = gameTsvProblem(meta.tierLevel, kitGame.isFile() ? Files.readAllBytes(kitGame.toPath()) : null,
+                baseGame.isFile() ? Files.readAllBytes(baseGame.toPath()) : null, id);
+        if (gameWhy != null) throw new IOException("The .pnk kit of " + id + " was not used: " + gameWhy + ".");
         File[] sets = new File(kit, "shaders").listFiles(File::isDirectory);
         if (sets != null && sets.length > 1) {
             throw new IOException("The .pnk kit of " + id + " has " + sets.length + " shader sets; this app takes a kit with one");
@@ -679,8 +837,8 @@ public final class PnkStore {
         return remove(dir(c), titleId);
     }
 
-    public static void placeForPack(Context c, File repo, String titleId, boolean destFresh) throws IOException {
-        placeForPack(dir(c), repo, titleId, destFresh);
+    public static boolean changedSince(Context c, String titleId, File pack) {
+        return changedSince(dir(c), titleId, pack);
     }
 
     // ---- Internal helpers ----

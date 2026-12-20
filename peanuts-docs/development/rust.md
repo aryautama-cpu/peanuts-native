@@ -68,5 +68,6 @@ python3 scripts/rust_vendor.py                                                  
 ```
 
 The pull request then holds the manifest, `Cargo.lock`, the vendor folder and its list together, and says what the dependency is for and its
-licence, which has to fit GPL-3.0-or-later. `tests/test_rust_vendor.py` checks that every crate `Cargo.lock` names is in the folder and that
-the list is the folder's.
+licence, which has to fit GPL-3.0 (the `pnk` crates are GPL-3.0-only, so the library is GPL-3.0 as a whole), and adds the crate to the table in
+[app/NOTICE.md](../../app/NOTICE.md). `tests/test_rust_vendor.py` checks that every crate `Cargo.lock` names is in the folder and that the list is
+the folder's, and `tests/test_third_party_notices.py` that the notice's table has each crate with its licence.

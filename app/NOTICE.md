@@ -28,6 +28,27 @@ build shader libraries is the same GPL combined work.
 [`third_party/ooz`](../third_party/ooz/README.md) ([COPYING](../third_party/ooz/COPYING)). The packer loads it only in a worker process of the shader split,
 which talks to it over a pipe (`packer/ooz_split.py`); its source is that folder at the APK's commit.
 
+**The Rust library is GPL-3.0 as a whole.** Every APK carries `lib/arm64-v8a/libpeanuts_pack.so`, built from
+[`crates/`](../crates/Cargo.toml) (GPL-3.0-or-later) and the crates vendored unmodified in [`third_party/rust-vendor/`](../third_party/rust-vendor/README.md),
+each with its licence files in its folder. It reads and installs `.pnk` build kits with the `pnk` crates of
+[pnk-crates](https://github.com/davdxpx/pnk-crates) by davdxpx, which are GPL-3.0-only, so the library and every APK that carries it are distributed
+under the GNU General Public License, version 3 ([COPYING](../third_party/rust-vendor/pnk-0.1.0/LICENSE)), not "or later". The other crates keep their own
+permissive licences (the library links those its Android target needs: the proc-macro crates run only while it is built):
+
+| Licence | Crates |
+|---|---|
+| GPL-3.0-only | pnk 0.1.0, pnk-format 0.1.0, pnk-patchops 0.1.0, pnk-profile 0.1.0 |
+| (MIT OR Apache-2.0) AND Unicode-3.0 | unicode-ident 1.0.27 |
+| 0BSD OR MIT OR Apache-2.0 | adler2 2.0.1 |
+| Apache-2.0 OR MIT | base64ct 1.8.3, const-oid 0.9.6, der 0.7.10, ed25519 2.2.3, equivalent 1.0.3, indexmap 2.15.0, pkcs8 0.10.2, signature 2.2.0, spki 0.7.3, zeroize 1.9.2 |
+| Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | wasi 0.11.1+wasi-snapshot-preview1 |
+| BSD-3-Clause | curve25519-dalek 4.1.3, ed25519-dalek 2.2.0, subtle 2.6.1 |
+| MIT | generic-array 0.14.7, winnow 0.7.15, zmij 1.0.23 |
+| MIT OR Apache-2.0 | base64 0.22.1, block-buffer 0.10.4, cfg-if 1.0.5, cpufeatures 0.2.17, crc32fast 1.5.6, crypto-common 0.1.7, curve25519-dalek-derive 0.1.1, digest 0.10.7, getrandom 0.2.17, hashbrown 0.17.2, hex 0.4.3, itoa 1.0.19, jni-sys 0.3.0, libc 0.2.191, proc-macro2 1.0.107, quote 1.0.47, rand_core 0.6.4, rustc_version 0.4.1, semver 1.0.28, serde 1.0.228, serde_core 1.0.228, serde_derive 1.0.228, serde_json 1.0.157, serde_spanned 0.6.9, sha2 0.10.9, syn 2.0.119, thiserror 2.0.17, thiserror-impl 2.0.17, toml 0.8.23, toml_datetime 0.6.11, toml_edit 0.22.27, toml_write 0.1.2, typenum 1.20.1, version_check 0.9.5 |
+| MIT OR Apache-2.0 OR BSD-1-Clause | fiat-crypto 0.2.9 |
+| MIT OR Zlib OR Apache-2.0 | miniz_oxide 0.8.9 |
+| Unlicense OR MIT | memchr 2.8.4 |
+
 Local wireless play between devices runs on pokopia-native's co-op module (`engine/peanuts/coop`, its `windows/src/coop` at
 commit 035bd9c, MIT: "Copyright (c) 2026 the pokopia-native contributors" with the MIT permission notice in
 [`LICENSE`](../engine/peanuts/coop/LICENSE)), as [Recompia](https://github.com/Dittobyte/Recompia) carries it at 75dae2f2. Recompia's relay UDP

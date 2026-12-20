@@ -42,6 +42,17 @@ class Notices(unittest.TestCase):
         self.assertEqual({'newlib'}, unlisted(folders() | {'newlib'}, notice))
         self.assertNotIn('newlib', readme_rows((TP / 'README.md').read_text(encoding='utf-8')))
 
+    def test_every_rust_crate_is_in_the_notice(self):
+        """app/NOTICE.md's table of the Rust crates (third_party/rust-vendor, scripts/rust_vendor.py) names each vendored crate and version, with its licence"""
+        listed = re.findall(r'^\| ([\w.-]+) \| ([\w.+-]+) \| ([^|]+?)(?: \(it ships no licence file.*\))? \|$', (TP / 'rust-vendor/README.md').read_text(encoding='utf-8'), re.M)
+        table = {}
+        for lic, crates in re.findall(r'^\| ([^|]+?) \| ((?:[\w.-]+ [\w.+-]+(?:, )?)+) \|$', (REPO / 'app/NOTICE.md').read_text(encoding='utf-8'), re.M):
+            for c in crates.split(', '): table[c] = lic
+        crates = [(n, v, l) for n, v, l in listed if n != 'Crate']
+        self.assertTrue(crates)
+        for name, version, lic in crates:
+            self.assertEqual(lic.replace('MIT/Apache-2.0', 'MIT OR Apache-2.0'), table.get(f'{name} {version}'), f'{name} {version}: its row in app/NOTICE.md')
+
     def test_the_exceptions_are_folders(self):
         for name in NOT_IN_APK:
             self.assertIn(name, folders(), name + ': no such folder, drop it from the list')

@@ -1,0 +1,7 @@
+# Android: fresh save, play offline, choose Normal Mode, and reach the opening story.
+android_save	new
+android_keys	f1332:A~f10,f1827:B~f9,f1900:A~f9,f2376:A~f10,f2450:A~f10,f3016:A~f11
+android_secs	105
+android_reach	3900@95
+android_window	85	15
+android_shots	85,100

@@ -8,6 +8,10 @@ The Summer 22 autosave hung on load with all 18 DLC installed. After applying th
 
 I tested the fix as an ExeFS patch while preparing a Direct NSP pack on PC. The rewriter on this branch applied the same three edits from `patches.tsv` without a separate mod.
 
+I repeated the festival with the APK and Direct NSP pack from commit `7b2470662`. All 18 DLC were present. The show finished and I could walk again when the game returned to the farm. In the sampled town segment, present intervals had a 25.12 ms median and a 58.61 ms maximum. Peak sampled game PSS was 2,131,000 KiB.
+
+The Android smoke route starts offline with an empty save and no DLC. It selects Normal Mode and reaches the opening story. I replayed the recorded inputs on a second empty save and reached frame 3900 within 77 seconds.
+
 On the PC, the full shader split for the base game plus update took 134 seconds. The targeted split scanned 82 of 9,112 files in 16 seconds and produced the same four tables byte for byte.
 
 ## Tested on
@@ -22,4 +26,4 @@ Following [Yentis's PC fix](https://github.com/Yentis/SoSPioneers-BlackScreenFix
 
 ## Open
 
-The profile still needs a phone run with the patch applied by the rewriter. The system driver, other game versions, and other regions are untested.
+The system driver, current default-gate baseline, other game versions, and other regions are untested.

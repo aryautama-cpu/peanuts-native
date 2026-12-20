@@ -301,6 +301,8 @@ _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 Threa
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
 _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: the console runs it at 30'}
 PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why'[, 'retire': a repair's only]})
+    ('010082E012A84000', 'Olive Town festival schedule guard',
+     {'class': 'compat', 'why': 'the schedule lookup is in the game code, and the equivalent character ID guard has been used for the PC version too'}),
     ('0100AE00096EA000', 'Hyrule Warriors: Definitive Edition menu timing',
      {'class': 'enhance', 'why': 'optional lower FPS caps with normal menu timing; the game keeps its own pacing otherwise'}),
     ('0100152000022000', 'extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records',

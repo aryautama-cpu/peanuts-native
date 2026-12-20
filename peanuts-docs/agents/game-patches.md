@@ -21,7 +21,7 @@ A patch's binding is what its correctness is anchored to, from the loosest. A pa
 
 ## Gaps
 
-Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 4 patches have no reviewed goal yet.
+Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 5 patches have no reviewed goal yet.
 
 | Now → goal | Patch | Purpose | Status | Evidence | Games | Where | Why |
 |---|---|---|---|---|---|---|---|
@@ -76,6 +76,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → unreviewed | 60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step | frame rate | unreviewed | checked: v0 main (764daf48e0d3500e369c1baffa5159d6): all 11 bit-6 checks on [GEngine+0x9c4] verified on Android (60 fps at 1.00x battle clock speed) | 1 | [DRAGON BALL: Sparking! ZERO](../../games/010035F022078000/README.md) | DefaultEngine.ini enables bUseFixedFrameRate=True with FixedFrameRate=30.0; bypassing all 11 bit-6 checks routes both UpdateTimeAndHandleMaxTickRate and the 60 Hz battle step onto the native 60 fps path |
 | `build` → unreviewed | cutscene frame time from the game clock at a 60 fps target | frame rate | unreviewed | judgement | 1 | [Metroid Dread](../../games/010093801237C000/README.md) | the engine's per-frame function picks the cutscene's audio clock over the game clock by a predicate at a fixed offset |
 | `build` → unreviewed | NVN device registry lock | race | unreviewed | judgement | 1 | [Ori and the Will of the Wisps](../../games/01008DD013200000/README.md) | the race is in Unity's NVN graphics device of this player build; whether other Unity 2018.4 Switch games call the device from two threads the same way is not known |
+| `build` → unreviewed | Olive Town festival schedule guard | runtime | unreviewed | checked: 45 ARM64 branch cases and a full Fireworks Display with 18 DLC on 0.2.2.1 via the equivalent ExeFS patch | 1 | [STORY OF SEASONS: Pioneers of Olive Town](../../games/010082E012A84000/README.md) | The offsets and reused return block were verified for US 1.1.0 only |
 | `build` → unreviewed | rename bUseFixedFrameRate INI lookup key to xUseFixedFrameRate | frame rate | unreviewed | judgement | 1 | [Stray](../../games/010075101EF84000/README.md) | DefaultEngine.ini sets bUseFixedFrameRate=True and FixedFrameRate=30.0, overriding t.MaxFPS; renaming the INI key keeps bUseFixedFrameRate false so hle_fpslock.c unlocks 60 fps |
 
 ## Summary
@@ -117,6 +118,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Pokémon Shield](#pokémon-shield) | 4 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [Pokémon Shining Pearl](#pokémon-shining-pearl) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Pokémon Sword](#pokémon-sword) | 2 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
+| [STORY OF SEASONS: Pioneers of Olive Town](#story-of-seasons-pioneers-of-olive-town) | 3 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [Stray](#stray) | 1 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [Taiko Risshiden V DX](#taiko-risshiden-v-dx) | 1 | 0 | 0 | 2 | 0 | `game` |
 | [The Legend of Zelda: Breath of the Wild](#the-legend-of-zelda-breath-of-the-wild) | 7 | 0 | 5 | 0 | 0 | `build` → `game` ×2 |
@@ -1239,6 +1241,17 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x1900f30`: guard the opening tracks and keep the original float interpolation for other tracks
   - profile [game.tsv:49](../../games/0100ABF008968000/game.tsv#L49): engine frame limit set to fps_target (profile fps_lock row): Game Freak frame time of interval 2
 
+### STORY OF SEASONS: Pioneers of Olive Town
+
+[STORY OF SEASONS: Pioneers of Olive Town](../../games/010082E012A84000/README.md), `010082E012A84000`, [patches.tsv](../../games/010082E012A84000/patches.tsv).
+
+- **`build` → unreviewed**, runtime, unreviewed, checked: 45 ARM64 branch cases and a full Fireworks Display with 18 DLC on 0.2.2.1 via the equivalent ExeFS patch: Olive Town festival schedule guard. The offsets and reused return block were verified for US 1.1.0 only
+
+- **1.1.0 `main`** `bebc5acd…` ([patches.tsv:3](../../games/010082E012A84000/patches.tsv#L3))
+  - cut `+0x1d44e40`: Enter the character ID guard before selecting a normal schedule
+  - cut `+0x1d44e48`: Send out-of-range seasons to the remaining zero-return block
+  - cut `+0x1d44ebc`: Return zero for character IDs at least 700 and preserve the original index check for other IDs
+
 ### Stray
 
 [Stray](../../games/010075101EF84000/README.md), `010075101EF84000`, [patches.tsv](../../games/010075101EF84000/patches.tsv).
@@ -1500,7 +1513,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [The Legend of Zelda: Tears of the Kingdom](../../games/0100F2C0115B6000/README.md) | 60 fps frame step and render scale | enhance | 60 fps and a render scale choice | — |
 | [Xenoblade Chronicles: Definitive Edition](../../games/0100FF500E34A000/README.md) | party follow above 30 fps: arrive speed-cut cap | enhance | party members follow at 60 fps as they do at 30: the console runs it at 30 | — |
 
-### Profile code, the game's own defects: 7 compat
+### Profile code, the game's own defects: 8 compat
 
 Patches of a defect in the game's own code that the console's scheduling or load timing makes rare and another device can lose. No host, translator or rewriter work retires them; their only open work is their binding (a build's offsets to a fingerprint of the game's function). Not repairs: they are not counted toward the repair target.
 
@@ -1509,6 +1522,7 @@ Patches of a defect in the game's own code that the console's scheduling or load
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](../../games/010038B015560000/README.md) | job pool wake-up | the game's job pool puts a job in one worker's own queue and signals one shared auto-clear event, assuming the worker that slept first is that worker; Horizon's condition wake (priority, then FIFO) has no target worker and the host's matches Mesosphere's (peanuts-docs/reference/threads.md, 'One auto-clear event shared by a pool's workers'; packer/check_thread_cuts.py): a lost wake-up and a boot hang in 4 of 6 Mac runs, the game's own bug |
 | [Digimon Story Time Stranger](../../games/010062E01FE0C000/README.md) | animation job pool: the wait no longer tidies the job vectors it may empty under running workers (crash at main+0xb7f958 / +0xb7f980, the picture stopping) | the game's pool wait tidies its job vectors holding neither mutex while PoseWorker threads on other cores take and move jobs: the waiting main thread is pinned to core 0 (mask 0x1, with PoseWorker01), PoseWorker00 to core 2 (mask 0x4) and PoseWorker02 runs on any core (mask 0x7), so the tidy and the workers legally overlap on Horizon and no scheduling retires it. AYN Thor A/B, 2026-12-08: with the cut 3/3 boots clean; without it 3/4 stopped (the main thread in the wait at main+0xb7f16c); without it and with the core lock held for good (DM_CORE_PREEMPT=lock, DM_CORE_LOCK_SECS=0) 4/8 stopped the same way (peanuts-docs/reference/threads.md, 'Job vectors emptied by a tidy while workers take from them') |
 | [The Legend of Zelda: Link's Awakening](../../games/01006BB00C6F0000/README.md) | PhysX completion task release | a lifetime race in the game's PhysX completion task: the worker's release destroys the task after the unlock that lets the main thread rebuild it; the workers (cores 1 / 2) and the main thread (mask 0x7) legally overlap on Horizon, so no scheduling retires it (peanuts-docs/reference/threads.md, 'Late PhysX task destructor after the unlock'; packer/check_thread_cuts.py replays the late release to the same null load) |
+| [STORY OF SEASONS: Pioneers of Olive Town](../../games/010082E012A84000/README.md) | Olive Town festival schedule guard | the schedule lookup is in the game code, and the equivalent character ID guard has been used for the PC version too |
 | [Pokémon Shield](../../games/01008DB008C2C000/README.md) | dress-up slots: an empty slot skips the call that reads its handle | the game's dress-up function reads an outfit part's handle without checking that the part has loaded: a null read 1.5 s into the title screen, 2 of 12 cold boots measured by nx2android on Pokémon Sword on another handheld; no load pace is a Horizon guarantee; not seen on the AYN Thor here: kept as a guard |
 | [Ori and the Will of the Wisps](../../games/01008DD013200000/README.md) | NVN device registry lock | a race in the game's Unity NVN graphics device: the main thread (core 0) and UnityGfxDeviceWorker (core 1) insert into one sorted registry with no lock; the two cores legally overlap on Horizon, so no scheduling retires it (peanuts-docs/reference/threads.md, 'Two threads of a Unity NVN device'): a SIGSEGV in std::set's copy in 4 of 40 phone runs without the lock, 0 of 40 with it |
 | [DEAD OR ALIVE Xtreme 3 Scarlet](../../games/01009CC00C97C000/README.md) | render thread state set before its done event | the game's render thread signals its done event, then stores the state its frame request checks: a request that reads the earlier state is dropped for good, and the window lies between two guest instructions, which no host scheduling can keep closed (a Unicorn replay of the game's own loop and request leaves state 2 and the flag set, as both reporters' DM_STALL_DUMP dumps of GitHub issue #1547 show; peanuts-docs/reference/threads.md, 'A frame request dropped while the render thread is between its two state stores') |

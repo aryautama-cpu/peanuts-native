@@ -1,0 +1,6 @@
+format	1
+# Switch US 1.1.0. Guard NpcScheduleMasterData.GetNotOpenFestivalScheduleId for DLC characters.
+cut	bebc5acddb4e124f84b4f846c5ff8a57	0x1d44e40	5303f837	1f000014	Enter the character ID guard before selecting a normal schedule
+cut	bebc5acddb4e124f84b4f846c5ff8a57	0x1d44e48	a8030054	08030054	Send out-of-range seasons to the remaining zero-return block
+cut	bebc5acddb4e124f84b4f846c5ff8a57	0x1d44ebc	e0031f2afd7b42a9f44f41a9f657c3a8c0035fd6	881640b91ff10a7122ffff5413ffff37deffff17	Return zero for character IDs at least 700 and preserve the original index check for other IDs
+binding	what=Olive Town festival schedule guard	now=build	goal=unreviewed	purpose=runtime	why=The offsets and reused return block were verified for US 1.1.0 only	checked=45 ARM64 branch cases and a full Fireworks Display with 18 DLC on 0.2.2.1 via the equivalent ExeFS patch

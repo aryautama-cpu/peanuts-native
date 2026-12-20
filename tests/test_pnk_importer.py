@@ -898,6 +898,57 @@ public final class PnkImporterJvmTest {
         try { PnkStore.install(failing, probeB, workDir.resolve("x.pnk").toFile(), pnkRoot, true); } catch (PnkImporter.PnkException expected) { failed = true; }
         check(failed && new File(PnkStore.kitDir(pnkRoot, idB), "kept.tsv").isFile() && !oldB.exists(), "the stopped run's kit is back and a failed install keeps it");
 
+        // A game.tsv or patches.tsv outside the profile's top never reaches the game's folder: shaders/<set>/ and seeds/ place only their known names
+        PnkStore.deleteQuietly(PnkStore.kitDir(pnkRoot, idB));
+        Files.createDirectories(kitGameB.getParentFile().toPath());
+        PnkStore.recordInstall(pnkRoot, probeB, instB);
+        Files.writeString(kitGameB.toPath(), baseTsv, StandardCharsets.UTF_8);
+        for (String stray2 : new String[] {"shaders/s/game.tsv", "seeds/game.tsv", "profile/sub/game.tsv", "shaders/s/patches.tsv"}) {
+            File f = new File(kdB, stray2);
+            Files.createDirectories(f.getParentFile().toPath());
+            Files.writeString(f.toPath(), "title_id\t" + idB + "\nwindow_fn\t0 1 2 3 4\n", StandardCharsets.UTF_8);
+            boolean refusedStray = false;
+            try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (IOException expected) { refusedStray = true; }
+            check(refusedStray && !Files.readString(new File(folderB, "game.tsv").toPath(), StandardCharsets.UTF_8).contains("window_fn"), stray2 + " is refused");
+            Files.delete(f.toPath());
+        }
+        PnkStore.deleteQuietly(new File(kdB, "shaders"));
+        PnkStore.deleteQuietly(new File(kdB, "seeds"));
+        PnkStore.deleteQuietly(new File(kdB, "profile/sub"));
+        File setB = new File(kdB, "shaders/s");
+        Files.createDirectories(setB.toPath());
+        Files.writeString(new File(setB, "shader_map.tsv").toPath(), "m\n", StandardCharsets.UTF_8);
+        Files.writeString(new File(setB, "fpslocker.tsv").toPath(), "x\n", StandardCharsets.UTF_8);
+        PnkStore.placeForPack(pnkRoot, packRepo, idB, true);
+        check(new File(folderB, "shader_map.tsv").isFile() && !new File(folderB, "fpslocker.tsv").exists(), "a shader set places its known tables only");
+        PnkStore.deleteQuietly(new File(kdB, "shaders"));
+        File strayGamePnk = workDir.resolve("stray-game.pnk").toFile();
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(strayGamePnk.toPath()))) {
+            zos.putNextEntry(new ZipEntry("shaders/s/game.tsv"));
+            zos.write("x\n".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        boolean strayGameZip = false;
+        try { PnkStore.kitGameTsvOf(strayGamePnk); } catch (IOException expected) { strayGameZip = true; }
+        check(strayGameZip, "kitGameTsvOf refuses a game.tsv outside the profile of a .pnk file");
+
+        // Lines as the packer's Python reads them (splitlines): a lone CR or another line end hides no row from the check
+        for (String sep : new String[] {"\r", "\u000b", "\u000c", "\u001c", "\u0085", "\u2028", "\u2029"}) {
+            byte[] sneaky = ("title_id\t" + idB + "\nname\tBeta" + sep + "window_fn\t0 1 2 3 4\n").getBytes(StandardCharsets.UTF_8);
+            check(PnkStore.gameTsvProblem(2, sneaky, baseBytes, idB) != null, "a line ended by U+" + Integer.toHexString(sep.charAt(0)) + " is refused");
+        }
+        check(PnkStore.gameTsvProblem(2, ("title_id\t" + idB + "\r\nname\tBeta\r\nstatus\tbring-up\r\nfps_steps\t0 0x10 1 2 0x20\r\n").getBytes(StandardCharsets.UTF_8), baseBytes, idB) == null,
+                "CR LF line ends pass");
+
+        // The record says pending until the build is done: a build that stopped part way is not one made with the kit
+        String kitIdB = PnkStore.identity(pnkRoot, idB);
+        PnkStore.recordBuilt(packB, PnkStore.pending(kitIdB));
+        check(PnkStore.changedSince(pnkRoot, idB, packB), "a pending record needs a build");
+        PnkStore.recordBuilt(packB, kitIdB);
+        check(!PnkStore.changedSince(pnkRoot, idB, packB), "the record of the finished build is current");
+        PnkStore.recordBuilt(packB, PnkStore.pending("none"));
+        check(PnkStore.changedSince(pnkRoot, idB, packB), "a pending build without a kit needs a build too");
+
         System.out.println("ok");
     }
 }

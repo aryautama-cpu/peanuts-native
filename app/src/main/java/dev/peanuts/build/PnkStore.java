@@ -279,6 +279,9 @@ public final class PnkStore {
         return "none";
     }
 
+    /** What a build records when it starts (recordBuilt): never an identity, so the pack needs a build until the build ends and records the kit it placed */
+    public static String pending(String identity) { return "pending " + identity; }
+
     /** Records in the pack the kit its build uses (identity); no file for none, so a pack from before keeps meaning "built without a kit" */
     public static void recordBuilt(File pack, String identity) throws IOException {
         File f = new File(pack, BUILT_WITH);
@@ -479,7 +482,7 @@ public final class PnkStore {
      */
     public static String buildsColumnOf(File kitDir) {
         if (kitDir == null || !kitDir.isDirectory()) return "";
-        File gameTsv = firstReadableInside(kitDir, new File(kitDir, "profile/game.tsv"), new File(kitDir, "game.tsv"));
+        File gameTsv = firstReadableInside(kitDir, new File(kitDir, "profile/game.tsv"));
         if (gameTsv == null) return "";
         try {
             String text = new String(Files.readAllBytes(gameTsv.toPath()), StandardCharsets.UTF_8);
@@ -535,13 +538,16 @@ public final class PnkStore {
      * The game.tsv keys whose rows change the game's code or write into its memory, which only a signed kit may change (the #2063 rule of patches.tsv, for
      * game.tsv): the rows the rewriter reads besides the build rows (Kits.KEYED_ROWS: fps_decouple, variant, variant_romfs), the rows the host writes into the
      * code from the index (Kits.WRITES_KEYS, and the older names fps_plan and fps_memory), and the rows the host's profile.bin carries as addresses or code words
-     * (gen_runtime_profile.py: window_fn, fps_steps, drs_ctl; devtools; option_patch; fpslocker; cheats). One list: Kits.WRITES_KEYS and KEYED_ROWS are held to it
+     * (gen_runtime_profile.py: window_fn, fps_steps, drs_ctl; devtools; option_patch; fpslocker and fps_lock, which feeds its column; fps_step_elapsed; aspect;
+     * skip_layers; cheats), and the game's arguments and environment. One list: Kits.WRITES_KEYS and KEYED_ROWS are held to it
      * by tests/test_pnk_importer.py. build rows are not in it: they name a game version, and a kit for a game the app lacks needs them
      */
     public static final List<String> CODE_KEYS = Collections.unmodifiableList(Arrays.asList(
             "fps_decouple", "variant", "variant_romfs",
             "fpslocker_plan", "fps_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor",
-            "fpslocker", "fps_memory", "window_fn", "fps_steps", "drs_ctl", "devtools", "option_patch", "cheats"));
+            "fpslocker", "fps_memory", "fps_lock", "fps_step_elapsed", "aspect", "skip_layers", "window_fn", "fps_steps", "drs_ctl", "devtools", "option_patch", "cheats",
+            // and what the game is started with: its arguments and environment, which turn host switches on and off (not code, but no unsigned kit's to set)
+            "game_args", "game_env", "fastboot_env"));
 
     /**
      * Why a kit's game.tsv cannot be placed, or null: it must be UTF-8 text without NUL, every row a key and its values, a title_id or program_id row of this
@@ -555,7 +561,12 @@ public final class PnkStore {
             text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
                     .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(kitGameTsv)).toString();
         } catch (java.nio.charset.CharacterCodingException e) { return "its game.tsv is not UTF-8 text"; }
-        if (text.indexOf('\0') >= 0) return "its game.tsv is not text";
+        for (int i = 0; i < text.length(); i++) {   // games/game.py and patch_nso.py read lines with splitlines(), which also ends one at these
+            char ch = text.charAt(i);
+            boolean crlf = ch == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n';
+            if (ch < 0x20 && ch != '\t' && ch != '\n' && !crlf || ch == 0x7f || ch == 0x85 || ch == 0x2028 || ch == 0x2029)
+                return String.format(Locale.ROOT, "its game.tsv has a control character (U+%04X) that would end a line for the packer", (int) ch);
+        }
         int n = 0;
         for (String l : text.split("\n", -1)) {
             n++;
@@ -589,12 +600,28 @@ public final class PnkStore {
 
     /** A .pnk file's profile/game.tsv before it is installed, null when it has none */
     public static byte[] kitGameTsvOf(File pnk) throws IOException {
+        byte[] out = null;
         try (ZipFile zip = new ZipFile(pnk)) {
-            java.util.zip.ZipEntry e = zip.getEntry("profile/game.tsv");
-            if (e == null) return null;
-            try (InputStream in = zip.getInputStream(e)) { return readAllBytes(in); }
+            for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zip.entries(); en.hasMoreElements(); ) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                String n = e.getName();
+                if (n.equals("profile/game.tsv")) {
+                    try (InputStream in = zip.getInputStream(e)) { out = readAllBytes(in); }
+                } else if (n.equals("game.tsv") || n.endsWith("/game.tsv")) {
+                    throw new IOException("it holds a game.tsv outside its profile (" + n + ")");
+                }
+            }
         }
+        return out;
     }
+
+    /** The tables a kit's shader set may place (shaders/<set>/, at its top), the names shader_split.py and the shader tools write; anything else is not placed */
+    static final Set<String> SHADER_TABLES = new HashSet<>(Arrays.asList(
+            "shader_map.tsv", "shader_map.tsv.conflicts.tsv", "shader_facts.tsv", "shader_facts_manual.tsv", "shader_pairs.tsv", "shader_pairs_optional.tsv",
+            "shader_files.tsv", "shader_optional.tsv", "pso_manifest.tsv", "pso_pairs.tsv", "pso_pairs_optional.tsv", "bf_want.tsv", "dual_want.tsv",
+            "gl_capture.tsv", "vk_capture.tsv", "vk_delta.tsv", "geo_mesh.tsv"));
+    /** The seeds a kit may place (seeds/, at its top): the Vulkan replay's prewarm seed */
+    static final Set<String> SEEDS = new HashSet<>(Arrays.asList("vk_prewarm.bin"));
 
     /** A .pnk file's profile/patches.tsv before it is installed, null when it has none; a patches.tsv outside profile/ is refused (IOException) */
     public static byte[] kitPatchesOf(File pnk) throws IOException {
@@ -642,6 +669,8 @@ public final class PnkStore {
             throw new IOException("Installed .pnk kit directory is missing for " + id);
         }
         rejectPythonFiles(kit, kit);
+        for (String n : new String[] {"game.tsv", "patches.tsv"})
+            if (new File(kit, n).exists()) throw new IOException("The .pnk kit of " + id + " holds " + n + " outside its profile");
 
         File gamesRoot = new File(repo, "games");
         Files.createDirectories(gamesRoot.toPath());
@@ -684,7 +713,7 @@ public final class PnkStore {
         try {
             copyExistingBaseDir(base, tmp);
 
-            File srcGameTsv = firstReadableInside(kit, new File(kit, "profile/game.tsv"), new File(kit, "game.tsv"));
+            File srcGameTsv = firstReadableInside(kit, kitGame);   // the file checked above, and no other
             File outGameTsv = confinedChild(tmp, "game.tsv");
             if (srcGameTsv != null) {
                 copyGameTsvEnsuringModules(srcGameTsv, outGameTsv);
@@ -693,8 +722,8 @@ public final class PnkStore {
             }
 
             copyModule(kit, new File(kit, "profile"), tmp, true);
-            if (sets != null && sets.length == 1) copyModule(kit, sets[0], tmp, false);
-            copyModule(kit, new File(kit, "seeds"), tmp, false);
+            if (sets != null && sets.length == 1) copyNamed(kit, sets[0], tmp, SHADER_TABLES);
+            copyNamed(kit, new File(kit, "seeds"), tmp, SEEDS);
 
             if (dest.exists()) {
                 moveReplacing(dest, backup);
@@ -920,15 +949,36 @@ public final class PnkStore {
                 continue;
             }
             String lower = child.getName().toLowerCase(Locale.ROOT);
-            if (rel.equals("game.tsv") && profile || INSTALLED_META.equals(child.getName())) continue;
-            if (lower.equals("patches.tsv") && !(profile && rel.equals("patches.tsv"))) {
-                throw new IOException("The .pnk kit holds patch tables outside its profile (" + rel + ")");
-            }
+            if (INSTALLED_META.equals(child.getName())) continue;
+            reserved(rel, profile);
+            if (rel.equals("game.tsv") && profile) continue;   // placed by placeForPack itself, after its check
             if (!(lower.endsWith(".tsv") || !profile && lower.endsWith(".bin"))) continue;
             if (!isReadableInside(kitRoot, child)) continue;
             File target = confinedChild(tmpDest, rel);
             Files.createDirectories(target.getParentFile().toPath());
             Files.copy(child.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** game.tsv and patches.tsv only at the profile's top: anywhere else they would replace the checked ones in the game's folder */
+    private static void reserved(String rel, boolean profile) throws IOException {
+        String name = rel.substring(rel.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+        if ((name.equals("game.tsv") || name.equals("patches.tsv")) && !(profile && rel.equals(name)))
+            throw new IOException("The .pnk kit holds " + name + " outside its profile (" + rel + ")");
+    }
+
+    /** The files of a kit folder whose names are in `names`, at its top, into the game's folder; game.tsv or patches.tsv anywhere in it is refused */
+    private static void copyNamed(File kitRoot, File srcDir, File tmpDest, Set<String> names) throws IOException {
+        if (!srcDir.isDirectory()) return;
+        if (!isInside(kitRoot, srcDir)) throw new IOException("Kit subdirectory escapes kit directory: " + srcDir.getName());
+        List<File> all = new ArrayList<>();
+        collectFiles(srcDir, all);
+        all.sort(Comparator.comparing(f -> rel(srcDir, f)));
+        for (File f : all) {
+            String r = rel(srcDir, f);
+            reserved(r, false);
+            if (r.contains("/") || !names.contains(r) || !isReadableInside(kitRoot, f)) continue;
+            Files.copy(f.toPath(), confinedChild(tmpDest, r).toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

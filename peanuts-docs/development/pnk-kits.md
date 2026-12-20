@@ -33,8 +33,10 @@ it, kept beside as `<title ID>.pnk-base`:
 - The other `.tsv` tables of `profile/`, the tables of the kit's one shader set (`shaders/<set>/`) and the seeds (`seeds/`), at their paths.
 - Code: `game.tsv` is more than settings. Some of its rows change the game's code or write into its memory: the rows the rewriter reads
   (`fps_decouple`, `variant`), the code plans and memory rows (`fpslocker_plan`, `aspect_plan`, `fps_steps`, `drs_ctl`, `window_fn` and the
-  others in `PnkStore.CODE_KEYS`) and `cheats`. A kit that is not signed must have the game's own rows of those keys, and only the app's own
-  `patches.tsv`, byte for byte, as an unsigned build kit (`Kits.tablesProblem`). Its `game.tsv` must also be UTF-8 text of this game. Any other
+  others in `PnkStore.CODE_KEYS`), `cheats`, and the game's arguments and environment. A kit that is not signed must have the game's own rows of those keys, and only the app's own
+  `patches.tsv`, byte for byte, as an unsigned build kit (`Kits.tablesProblem`). Its `game.tsv` must also be UTF-8 text of this game, with no
+  control character but tab and line ends, and only `profile/` may hold a `game.tsv` or `patches.tsv`; a shader set and the seeds place only
+  their known file names. Any other
   is refused at import (`Kits.pnkCodeProblem`) and again at the build. A `.py` file anywhere is refused.
 - Not placed: the kit's compiled `profile.bin`, `runtime.toml`, `patches.toml` and `anchors.toml`. Nothing in the packer or the host reads them,
   so of the capabilities a kit asks for only its game settings (`runtime_tuning`) do anything, and the sheet says so.

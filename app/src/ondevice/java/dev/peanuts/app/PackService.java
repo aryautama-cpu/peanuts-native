@@ -736,8 +736,10 @@ public final class PackService extends Service {
             if (pnk) dev.peanuts.build.PnkStore.placeForPack(dev.peanuts.build.PnkStore.dir(this), PackNative.repo(), j.titleId(), fresh,
                     dev.peanuts.build.Kits.ownPatchesSha256(this, j.titleId()));
             else dev.peanuts.build.PnkStore.unplace(PackNative.repo(), j.titleId(), fresh);
-            // the kit this build uses, in the pack: a kit installed, updated or removed since makes the pack need a build (Kits.fix, Ondevice)
-            dev.peanuts.build.PnkStore.recordBuilt(j.pack(), dev.peanuts.build.PnkStore.identity(dev.peanuts.build.PnkStore.dir(this), j.titleId()));
+            // the kit this build uses, in the pack: a kit installed, updated or removed since makes the pack need a build (Kits.fix, Ondevice). "pending" until the
+            // job is done, so a build that fails or stops part way is never taken for one made with this kit
+            String kitNow = dev.peanuts.build.PnkStore.identity(dev.peanuts.build.PnkStore.dir(this), j.titleId());
+            if (!"none".equals(kitNow) || j.pack().isDirectory()) dev.peanuts.build.PnkStore.recordBuilt(j.pack(), dev.peanuts.build.PnkStore.pending(kitNow));
             int i;
             while ((i = nextStep(j)) >= 0) {   // nextStep (the rewrite beside)
                 if (!waitWhileAuto(j)) break;
@@ -783,6 +785,7 @@ public final class PackService extends Service {
                 if (s.equals("split")) Job.deleteTree(j.splitScan(this));   // recorded done: the scan results are no longer needed
             }
             if (j.next() < 0) {
+                dev.peanuts.build.PnkStore.recordBuilt(j.pack(), kitNow);   // every step done: the pack is made with the kit placed above
                 j.state("done", null, null);
                 // the split and the translation results are not needed once the library is in the pack
                 try {

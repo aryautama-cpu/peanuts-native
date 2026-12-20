@@ -1551,7 +1551,7 @@ def main():
         # do: only a build that adds a module was given them. A variant that needs no profile of its own keeps none that an earlier build of it left.
         modded = bool(mod_exefs or mod_patches_by_name)
         own_profile = a.own_profile or mods != dump_modules(g, exe) or modded and mod_memory_rows(f'{app:016X}')
-        if not own_profile: (out / 'profile.bin').unlink(missing_ok=True)   # nor one a .pnk kit's build left (the kit removed: PnkStore.unplace)
+        if not own_profile and not a.code_only: (out / 'profile.bin').unlink(missing_ok=True)   # nor one a .pnk kit's build left (the kit removed: PnkStore.unplace); the pack step decides, not the code step
         if own_profile:
             gen = REPO / 'engine/peanuts/profile/gen_runtime_profile.py'
             profile_bin, gen_log = out / 'profile.bin', out / 'rewrite_profile.log'

@@ -11,7 +11,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
-jni-sys = "0.4"
+jni-sys = "=0.3.0"   # no dependencies (0.3.1 and 0.4 bring a proc-macro crate)
 # .pnk build kits (peanuts-docs/development/pnk-kits.md): the format, its checks and the profile compiler, from github.com/davdxpx/pnk-crates
 pnk = { git = "https://github.com/davdxpx/pnk-crates", rev = "b4abba57b33275022ee63c7e8bbc15de81339eca" }
 pnk-format = { git = "https://github.com/davdxpx/pnk-crates", rev = "b4abba57b33275022ee63c7e8bbc15de81339eca" }

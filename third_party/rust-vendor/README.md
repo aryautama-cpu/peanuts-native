@@ -29,8 +29,7 @@ to change it.
 | hex | 0.4.3 | MIT OR Apache-2.0 |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
-| jni-sys | 0.4.1 | MIT OR Apache-2.0 |
-| jni-sys-macros | 0.4.1 | MIT OR Apache-2.0 (it ships no licence file: those of jni-sys-0.4.1, the same repository) |
+| jni-sys | 0.3.0 | MIT/Apache-2.0 |
 | libc | 0.2.191 | MIT OR Apache-2.0 |
 | memchr | 2.8.4 | Unlicense OR MIT |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |

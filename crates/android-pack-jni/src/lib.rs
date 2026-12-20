@@ -98,7 +98,10 @@ pub fn diff_kit_impact_files(
 /// `env` is the JNIEnv of the calling thread, as the JVM passes it to a native method.
 unsafe fn new_string_utf16(env: *mut JNIEnv, s: &str) -> jstring {
     let units: Vec<u16> = s.encode_utf16().collect();
-    unsafe { ((**env).v1_1.NewString)(env, units.as_ptr(), units.len() as jsize) }
+    match unsafe { (**env).NewString } {
+        Some(new_string) => unsafe { new_string(env, units.as_ptr(), units.len() as jsize) },
+        None => ptr::null_mut(),
+    }
 }
 
 /// The text of a Java string argument.
@@ -109,9 +112,10 @@ unsafe fn rust_string(env: *mut JNIEnv, s: jstring) -> Result<String, PnkError> 
     if s.is_null() {
         return Err(PnkError::new("jni", "a null string argument"));
     }
+    let missing = || PnkError::new("jni", "the JVM's string calls are missing");
     unsafe {
-        let len = ((**env).v1_1.GetStringLength)(env, s);
-        let chars = ((**env).v1_1.GetStringChars)(env, s, ptr::null_mut());
+        let len = (**env).GetStringLength.ok_or_else(missing)?(env, s);
+        let chars = (**env).GetStringChars.ok_or_else(missing)?(env, s, ptr::null_mut());
         if chars.is_null() {
             return Err(PnkError::new(
                 "jni",
@@ -119,7 +123,9 @@ unsafe fn rust_string(env: *mut JNIEnv, s: jstring) -> Result<String, PnkError> 
             ));
         }
         let text = String::from_utf16(std::slice::from_raw_parts(chars, len.max(0) as usize));
-        ((**env).v1_1.ReleaseStringChars)(env, s, chars);
+        if let Some(release) = (**env).ReleaseStringChars {
+            release(env, s, chars);
+        }
         text.map_err(|e| {
             PnkError::new("jni", format!("a string argument is not valid UTF-16: {e}"))
         })
@@ -151,7 +157,10 @@ pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeVersion(
     catch_unwind(|| {
         let version = CStr::from_bytes_with_nul(VERSION.as_bytes()).expect("one NUL, at the end");
         // NewStringUTF takes modified UTF-8: the version is ASCII
-        unsafe { ((**env).v1_1.NewStringUTF)(env, version.as_ptr()) }
+        match unsafe { (**env).NewStringUTF } {
+            Some(new_string_utf) => unsafe { new_string_utf(env, version.as_ptr()) },
+            None => ptr::null_mut(),
+        }
     })
     .unwrap_or(ptr::null_mut())
 }
@@ -190,7 +199,7 @@ pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeInstallKit(
             Path::new(&pnk),
             Path::new(&dest),
             &TrustPolicy::default(),
-            allow_tier2,
+            allow_tier2 != 0,
         )
     })
 }

@@ -634,6 +634,7 @@ def nxRustOut = layout.buildDirectory.dir('nxrust')
 def nxRustAndroid = tasks.register('nxRustAndroid') {
     inputs.dir(new File(cratesDir, 'android-pack-jni/src'))
     inputs.files(new File(cratesDir, 'Cargo.toml'), new File(cratesDir, 'Cargo.lock'), new File(cratesDir, 'android-pack-jni/Cargo.toml'))
+    inputs.dir(new File(cratesDir, '../third_party/rust-vendor'))   // a dependency's update rebuilds the library
     inputs.property('nxMinSdk', nxMinSdk)   // the linker's API level
     inputs.property('ndkVersion', android.ndkVersion)
     outputs.dir(nxRustOut.map { it.dir('jni') })
@@ -652,7 +653,9 @@ def nxRustAndroid = tasks.register('nxRustAndroid') {
         def ar = new File(llvmBin, win ? 'llvm-ar.exe' : 'llvm-ar')
         if (!cc.isFile() || !ar.isFile()) throw new GradleException("nxRustAndroid: the NDK's clang or llvm-ar is missing under $llvmBin")
         // RUSTFLAGS would replace the target's flags, and with them the 16 KB pages: the flags go in the one variable cargo reads first (with --target, the library's only)
-        def flags = ['-C', 'link-arg=-Wl,-z,max-page-size=16384', '-C', 'link-arg=-Wl,-z,common-page-size=16384'].join('\u001f')
+        // and the source paths a panic message names are made relative (crates/...), so the library holds no path of the machine that built it
+        def flags = ['-C', 'link-arg=-Wl,-z,max-page-size=16384', '-C', 'link-arg=-Wl,-z,common-page-size=16384',
+                     "--remap-path-prefix=${cratesDir.path}=crates", "--remap-path-prefix=${cratesDir.canonicalPath}=crates"].join('\u001f')
         def target = nxRustOut.get().dir('target').asFile
         def built = run([cargo, 'build', '--manifest-path', new File(cratesDir, 'Cargo.toml').path, '--release', '--locked', '--offline', '--target', 'aarch64-linux-android', '-p', 'android-pack-jni', '--target-dir', target.path],
                         ['CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER': cc.absolutePath, 'CARGO_TARGET_AARCH64_LINUX_ANDROID_AR': ar.absolutePath, 'CARGO_ENCODED_RUSTFLAGS': flags])

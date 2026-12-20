@@ -1,4 +1,4 @@
-# kind: evidence  010082E012A84000 shaders (provisional profile) (Unity Shader / GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  010082E012A84000 shaders (provisional profile) (Unity Shader / GLSLC in RomFS + main) → control section + code area keys (packer/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 vs_data.bin	0	vertex	25fb285261641142	/Data/Resources/unity default resources#GUI/Text Shader#var19.0

@@ -78,20 +78,13 @@ public final class PnkCapabilitySheet {
         }
         body.group(trustCard);
 
-        // Engine baseline window and explicit holds.
-        body.group(Sheet.heading(activity, "Baseline and holds"));
+        // Which app versions the kit was checked with (its baseline against the app's window), and the older app behaviour it keeps (its holds)
+        body.group(Sheet.heading(activity, "App versions"));
         body.under(PUi.body(activity, baselineSummary(probe)));
-        if (probe.baselineStatus == PnkImporter.BaselineStatus.BELOW_FLOOR) {
-            body.note("Baseline mismatch: this kit targets an older engine baseline than this app requires. Some tuning options may be ignored.");
-        } else if (probe.baselineStatus == PnkImporter.BaselineStatus.ABOVE_CURRENT) {
-            body.note("Baseline mismatch: this kit targets a newer engine baseline than this app version supports. Update the app for full support.");
-        }
         if (probe.hasHolds()) {
             for (PnkImporter.EngineHold hold : probe.engineHolds) {
-                body.note("Hold on " + hold.gate + ": " + hold.reason);
+                body.note("Keeps the app's earlier behaviour of " + hold.gate + ": " + hold.reason);
             }
-        } else {
-            body.note("No active holds declared.");
         }
 
         // What the kit asks to do, and whether this app does it (USED_CAPABILITY)
@@ -123,6 +116,10 @@ public final class PnkCapabilitySheet {
                 }
             }
             body.under(capCard);
+        }
+        if (probe.tier.level >= 2) {
+            body.note("Its game settings (game.tsv) decide how the game runs. A kit that is not signed may not change the settings that change the game's code "
+                    + "or write into its memory, nor its code patches: the app refuses such a kit.");
         }
 
         // Update impact summary (play_only, rebuild_shaders, rebuild_code, fresh_install).
@@ -297,7 +294,7 @@ public final class PnkCapabilitySheet {
                     ? ", role " + probe.delegationRole : "";
             String keys = !probe.verifiedKeyIds.isEmpty()
                     ? ", keys " + String.join(", ", probe.verifiedKeyIds) : "";
-            return "Verified via official root delegation" + role + keys;
+            return "Signed with a key the project trusts" + role + keys;
         }
         if ("verified".equals(probe.signatureState) && !probe.verifiedKeyIds.isEmpty()) {
             return "Verified signature, keys " + String.join(", ", probe.verifiedKeyIds);
@@ -315,18 +312,17 @@ public final class PnkCapabilitySheet {
     }
 
     private static String baselineSummary(PnkImporter.ProbeResult probe) {
-        String base = "Engine baseline " + probe.engineBaseline + ". ";
         switch (probe.baselineStatus) {
             case IN_WINDOW:
-                return base + "Matches this app version.";
+                return "Made for this app version.";
             case IN_WINDOW_WITH_HOLDS:
-                return base + "Matches this app version with explicit holds.";
+                return "Made for this app version, and it keeps some of the app's earlier behaviour.";
             case BELOW_FLOOR:
-                return base + "Older than this app supports. Update the kit when available.";
+                return "Made for an older app version: some of its settings may be ignored. A newer kit may fix that.";
             case ABOVE_CURRENT:
-                return base + "Built for a newer app version.";
+                return "Made for a newer app version: update the app to use all of it.";
             default:
-                return base + "Baseline compatibility could not be determined.";
+                return "The app versions it was made for are not known.";
         }
     }
 
@@ -357,19 +353,19 @@ public final class PnkCapabilitySheet {
     private static String capabilityLabel(String key) {
         switch (key) {
             case "runtime_tuning":
-                return "Game settings";
+                return "Game settings (game.tsv)";
             case "typed_patches":
-                return "Code patches";
+                return "Changes to the game's code";
             case "raw_code_cuts":
-                return "Code cuts";
+                return "Parts of the game's code left out";
             case "content_recipes":
-                return "Game file changes";
+                return "Changes to the game's files";
             case "native_screen_fill":
-                return "Screen fill";
+                return "Fill the screen";
             case "custom_readers":
-                return "Companion readers";
+                return "Readers for the second screen";
             case "anchors":
-                return "Code addresses";
+                return "Named places in the game's code";
             default:
                 return key;
         }

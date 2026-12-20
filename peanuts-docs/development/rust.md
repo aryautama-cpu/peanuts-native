@@ -7,6 +7,7 @@ C code they meet one step at a time. Every APK carries the Rust library, so buil
 
 | Path | What it is |
 |---|---|
+| `crates/rust-toolchain.toml` | The Rust version every build uses, with the `aarch64-linux-android` target |
 | `crates/Cargo.toml` | The workspace: its members, and what every crate shares (edition 2024, Rust 1.85 or newer, GPL-3.0-or-later, the version) |
 | `crates/Cargo.lock` | The exact version of every dependency. Builds use `--locked`, so a change to it is part of the pull request that needs it |
 | `crates/android-pack-jni/` | `libpeanuts_pack.so`, the app's Rust library. `dev.peanuts.build.PnkNative` loads it; it exports its version and the calls that read, check and install `.pnk` build kits (`PnkImporter`, [pnk-kits.md](pnk-kits.md)) |
@@ -23,7 +24,8 @@ rustup target add aarch64-linux-android
 ```
 
 Nothing else: the APK's step links with the NDK's own clang, the NDK that `app/build.gradle` already names, so no cargo-ndk is needed.
-The workspace's crates build with Rust 1.85 or newer (`rust-version` in `crates/Cargo.toml`); there is no pinned toolchain file.
+Every build uses the Rust `crates/rust-toolchain.toml` names, with the target: rustup installs both on the first cargo call in `crates/`, so the
+library comes out the same on every machine. The crates also build with Rust 1.85 or newer (`rust-version` in `crates/Cargo.toml`).
 
 ## In the APK
 

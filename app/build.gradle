@@ -633,7 +633,7 @@ def cratesDir = new File(repo, 'crates')
 def nxRustOut = layout.buildDirectory.dir('nxrust')
 def nxRustAndroid = tasks.register('nxRustAndroid') {
     inputs.dir(new File(cratesDir, 'android-pack-jni/src'))
-    inputs.files(new File(cratesDir, 'Cargo.toml'), new File(cratesDir, 'Cargo.lock'), new File(cratesDir, 'android-pack-jni/Cargo.toml'))
+    inputs.files(new File(cratesDir, 'Cargo.toml'), new File(cratesDir, 'Cargo.lock'), new File(cratesDir, 'android-pack-jni/Cargo.toml'), new File(cratesDir, 'rust-toolchain.toml'))
     inputs.dir(new File(cratesDir, '../third_party/rust-vendor'))   // a dependency's update rebuilds the library
     inputs.property('nxMinSdk', nxMinSdk)   // the linker's API level
     inputs.property('ndkVersion', android.ndkVersion)

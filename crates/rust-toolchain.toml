@@ -1,0 +1,8 @@
+# The Rust every build of crates/ uses (peanuts-docs/development/rust.md): rustup installs it on the first cargo call here, with the phones' target. One
+# version for every machine, so the APK's libpeanuts_pack.so comes out the same from the same commit (with the NDK app/build.gradle names). A newer Rust is
+# a change of this file in its own pull request.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android"]

@@ -1,4 +1,4 @@
-# The Rust workspace (crates/, peanuts-docs/development/rust.md): rustfmt, clippy with warnings as errors, and the tests, on the stable Rust the runner has.
+# The Rust workspace (crates/, peanuts-docs/development/rust.md): rustfmt, clippy with warnings as errors, and the tests, on the Rust crates/rust-toolchain.toml names (rustup installs it).
 # Then the app's library for the phones, as app/build.gradle's nxRustAndroid builds it (no workflow builds the APK), with the runner's NDK. It runs when a pull
 # request changes crates/, the vendored dependencies (third_party/rust-vendor) or this file. Every step is offline: the dependencies are in the repository.
 name: rust

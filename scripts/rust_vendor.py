@@ -15,7 +15,8 @@ VENDOR = REPO / 'third_party/rust-vendor'
 HEAD = """# third_party/rust-vendor: the Rust crates' dependencies
 
 `cargo vendor` writes this folder from `crates/Cargo.lock`, and `scripts/rust_vendor.py` writes this list. Each crate is its crates.io release,
-unmodified, with its licence files in its own folder. Never edited by hand: [rust.md](../../peanuts-docs/development/rust.md#dependencies) says how
+unmodified, with its licence files in its own folder, but its binary test data and documentation images (a file with a NUL byte under its
+`tests/`, `benches/` or `docs/`), which no build reads, are left out, and out of its `.cargo-checksum.json`. Never edited by hand: [rust.md](../../peanuts-docs/development/rust.md#dependencies) says how
 to change it.
 
 | Crate | Version | Licence |
@@ -57,7 +58,7 @@ def listing():
 def faults():
     out = []
     readme = VENDOR / 'README.md'
-    if not readme.is_file() or not readme.read_text(encoding='utf-8').startswith(listing()):   # the list, then what was left out
+    if not readme.is_file() or readme.read_text(encoding='utf-8') != listing():   # exactly the list: the same from any run
         out.append('third_party/rust-vendor/README.md does not list the folder as it is: run python3 scripts/rust_vendor.py')
     for c in crates():
         if licence_files(c, crates()) is None:
@@ -109,11 +110,9 @@ def main(argv):
     subprocess.run(['cargo', 'vendor', '--locked', '--versioned-dirs', str(VENDOR)], cwd=REPO / 'crates', check=True, stdout=subprocess.DEVNULL,
                    env={**os.environ, 'CARGO_NET_OFFLINE': 'false'})
     git_licences()
-    dropped = drop_binary_test_data()
+    drop_binary_test_data()   # what it leaves out depends on what cargo vendor copied this run, so the list does not name it
     with open(VENDOR / 'README.md', 'w', encoding='utf-8', newline='\n') as f:
         f.write(listing())
-        if dropped:
-            f.write('\nLeft out, as binary test data or documentation images no build reads (scripts/rust_vendor.py): ' + ', '.join(f'`{d}`' for d in dropped) + '.\n')
     return 0
 
 

@@ -66,3 +66,5 @@ to change it.
 | winnow | 0.7.15 | MIT |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT |
 | zmij | 1.0.23 | MIT |
+
+Left out, as binary test data or documentation images no build reads (scripts/rust_vendor.py): `ed25519-dalek-2.2.0/docs/assets/ed25519-malleability.png`.

@@ -66,14 +66,14 @@ def faults():
 
 
 def drop_binary_test_data():
-    """The repository holds no binaries: a crate's binary test data (a file with a NUL byte under tests/ or benches/) is left out, and out of the
+    """The repository holds no binaries: a crate's binary test data or documentation images (a file with a NUL byte under tests/, benches/ or docs/) is left out, and out of the
     crate's .cargo-checksum.json, so cargo still checks every file that is kept. No build reads these files"""
     dropped = []
     for c in crates():
         sums = json.loads((c / '.cargo-checksum.json').read_text(encoding='utf-8'))
         for rel in sorted(sums['files']):
             f = c / rel
-            if rel.split('/', 1)[0] in ('tests', 'benches') and b'\0' in f.read_bytes()[:8192]:
+            if rel.split('/', 1)[0] in ('tests', 'benches', 'docs') and b'\0' in f.read_bytes()[:8192]:
                 f.unlink()
                 del sums['files'][rel]
                 dropped.append(f'{c.name}/{rel}')
@@ -113,7 +113,7 @@ def main(argv):
     with open(VENDOR / 'README.md', 'w', encoding='utf-8', newline='\n') as f:
         f.write(listing())
         if dropped:
-            f.write('\nLeft out, as binary test data no build reads (scripts/rust_vendor.py): ' + ', '.join(f'`{d}`' for d in dropped) + '.\n')
+            f.write('\nLeft out, as binary test data or documentation images no build reads (scripts/rust_vendor.py): ' + ', '.join(f'`{d}`' for d in dropped) + '.\n')
     return 0
 
 

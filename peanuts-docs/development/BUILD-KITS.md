@@ -421,7 +421,7 @@ deletes and writes nothing.
   "Not checked": builds of the game use it and say so, no fix is asked about meanwhile, and Settings › App › Build kits stops using it.
   With **Allow unsigned build kits** on, such a file is an [unsigned kit](#unsigned-kits) instead: checked as one, and used only after the player's yes.
   Such a file is read with limits (a zip bomb): at most 256 MB unpacked, and at most 16 MB for each file it compares (`kit.tsv`, `game.tsv`,
-  play files). The largest kit unpacks to 26 MB today. A `.pnk` file goes to the `.pnk` import instead ([pnk-kits.md, In the app](pnk-kits.md#in-the-app)).
+  play files). The largest kit unpacks to 26 MB today. A `.pnk` file goes to the `.pnk` import instead ([pnk-kits.md, Importing](pnk-kits.md#importing)).
 - Placing a kit replaces the game's folder of the unpacked tools only when the kit has the game's `game.tsv`, and keeps its `patches.py`.
 - The cache is `files/peanuts/kits/<sha256>.zip`. After an app update, kits no manifest of the new version names are removed.
 - **A pack made on a computer** (`scripts/peanuts_build.py`) gets `<pack>/kit/pairs.bin` from the checkout's tables, with the same rule, so

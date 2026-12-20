@@ -154,7 +154,7 @@ public final class GameSheet {
         if (stop != null) return BuildSteps.shortCause(stop.code);
         if (title.status == LibraryScanner.Status.READY) {
             UpdateFound.Found f = found();
-            return f != null ? UpdateFound.what(f, updateName(f)) : "Built";
+            return f != null ? UpdateFound.what(f, updateName(f)) : dev.peanuts.build.PnkStore.changedSince(a, titleId, title.packDir) ? "Build needed" : "Built";
         }
         return foundLine();
     }
@@ -693,9 +693,11 @@ public final class GameSheet {
         String id = titleId;
         new Thread(() -> {
             BuiltWith.Result r = BuiltWith.of(pack, id, dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN, dev.peanuts.app.BuildConfig.NX_DMSH_CHAIN);
+            boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, id, pack);   // a .pnk kit installed, updated or removed since this build
             a.runOnUiThread(() -> {
                 if (!built.isAttachedToWindow()) return;
-                String label = BuiltWith.label(r), warning = BuiltWith.warning(r), note = BuiltWith.note(r);
+                String label = BuiltWith.label(r), note = BuiltWith.note(r);
+                String warning = kitChanged ? dev.peanuts.build.PnkStore.KIT_CHANGED : BuiltWith.warning(r);
                 if (warning != null) { built.setText(warning); built.setTextColor(PUi.col(a, R.color.pn_danger)); }
                 else if (label != null) built.setText(note != null ? label + ". " + note : label + ".");
                 built.setVisibility(built.getText().length() == 0 ? View.GONE : View.VISIBLE);

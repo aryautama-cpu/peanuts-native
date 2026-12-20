@@ -279,6 +279,29 @@ public final class PnkStore {
         return "none";
     }
 
+    /** The kit sheet's line of the installed kit's version and the file's: an update, or the older file replacing it, or the same version again */
+    public static String versionLine(String installed, String candidate) {
+        int c = compareVersions(candidate, installed);
+        return c < 0 ? "Installed version " + installed + ", replacing it with the older " + candidate + "."
+                : c == 0 ? "Version " + installed + " is installed; this file replaces it."
+                : "Installed version " + installed + " updating to " + candidate + ".";
+    }
+
+    /** Dotted versions compared number by number (1.0.10 after 1.0.9); a part that is no number compares as text */
+    public static int compareVersions(String x, String y) {
+        String[] a = x.split("\\."), b = y.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            String p = i < a.length ? a[i] : "0", q = i < b.length ? b[i] : "0";
+            int c;
+            try { c = Long.compare(Long.parseLong(p), Long.parseLong(q)); } catch (NumberFormatException e) { c = p.compareTo(q); }
+            if (c != 0) return c;
+        }
+        return 0;
+    }
+
+    /** What the game's page, Home and the update question say of a pack built with another .pnk kit than the game has now (changedSince) */
+    public static final String KIT_CHANGED = "The build kit changed: build the game again.";
+
     /** What a build records when it starts (recordBuilt): never an identity, so the pack needs a build until the build ends and records the kit it placed */
     public static String pending(String identity) { return "pending " + identity; }
 

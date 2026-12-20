@@ -948,6 +948,11 @@ public final class PnkImporterJvmTest {
         check(!PnkStore.changedSince(pnkRoot, idB, packB), "the record of the finished build is current");
         PnkStore.recordBuilt(packB, PnkStore.pending("none"));
         check(PnkStore.changedSince(pnkRoot, idB, packB), "a pending build without a kit needs a build too");
+        // The sheet's version line: an older file says it replaces the installed kit with the older version
+        check(PnkStore.versionLine("1.0.3", "1.0.1").equals("Installed version 1.0.3, replacing it with the older 1.0.1."), PnkStore.versionLine("1.0.3", "1.0.1"));
+        check(PnkStore.versionLine("1.0.9", "1.0.10").contains("updating to 1.0.10") && PnkStore.versionLine("1.0.1", "1.0.1").contains("replaces it"), "update and same version");
+        check(PnkStore.KIT_CHANGED.equals("The build kit changed: build the game again."), "the words every place says");
+
         // Retry after the kit changed: a pending record of another kit makes the finished steps run again; the same kit resumes as it was
         PnkStore.recordBuilt(packB, PnkStore.pending("peanuts/b 0.9.0 aaaa"));
         check(PnkStore.resumedWithOtherKit(PnkStore.builtWith(packB), kitIdB), "resumed with an updated kit: its steps are made again");
@@ -1038,6 +1043,18 @@ class PnkImporterTests(unittest.TestCase):
         readers = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("games/README.md", "games/game.py", "app/build.gradle"))
         for key in code:
             self.assertTrue(f"`{key}`" in readers or f"'{key}'" in readers or f'"{key}"' in readers, key + ": no game.tsv key of that name in games/README.md, game.py or build.gradle")
+
+    def test_a_changed_kit_is_said_everywhere_a_build_is(self):
+        """A pack built with another .pnk kit (PnkStore.changedSince) needs a build, and every place that says a game is built says so instead"""
+        gs = GAME_SHEET_JAVA.read_text(encoding="utf-8")
+        self.assertIn('PnkStore.changedSince(a, titleId, title.packDir) ? "Build needed" : "Built"', gs)   # the Build tile
+        self.assertIn("kitChanged ? dev.peanuts.build.PnkStore.KIT_CHANGED : BuiltWith.warning(r)", gs)    # the Rebuild card
+        lib = (ROOT / "app/src/main/java/dev/peanuts/ui/Library.java").read_text(encoding="utf-8")
+        self.assertIn('return kitChanged(r) ? "Build needed" : "Ready";', lib)   # the Home tile's state
+        self.assertIn('"Build needed, the build kit changed"', lib)              # the cover
+        self.assertIn("if (PnkStore.changedSince(c, titleId, pack)) return FIX_BUILD;", KITS_JAVA.read_text(encoding="utf-8"))   # Prepare, Rebuild
+        od = (ROOT / "app/src/ondevice/java/dev/peanuts/app/Ondevice.java").read_text(encoding="utf-8")
+        self.assertIn("kitChanged ? dev.peanuts.build.PnkStore.KIT_CHANGED", od)   # the Update the build? question
 
     def test_baseline_window_is_the_apps(self):
         """The library's [F .. E] (crates/android-pack-jni/src/lib.rs) is packer/env_switches.py's window(): a kit's baseline is judged against the default gates this app has"""

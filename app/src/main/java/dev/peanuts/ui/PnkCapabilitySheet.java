@@ -127,7 +127,7 @@ public final class PnkCapabilitySheet {
             body.group(Sheet.heading(activity, "Install impact"));
             body.under(PUi.body(activity, impactSummary(diff)));
             if (diff.installedVersion != null) {
-                body.note("Installed version " + diff.installedVersion + " updating to " + diff.candidateVersion + ".");
+                body.note(dev.peanuts.build.PnkStore.versionLine(diff.installedVersion, diff.candidateVersion));
             }
         }
 

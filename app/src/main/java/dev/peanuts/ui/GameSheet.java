@@ -696,8 +696,8 @@ public final class GameSheet {
             boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, id, pack);   // a .pnk kit installed, updated or removed since this build
             a.runOnUiThread(() -> {
                 if (!built.isAttachedToWindow()) return;
-                String label = BuiltWith.label(r), note = BuiltWith.note(r);
-                String warning = kitChanged ? dev.peanuts.build.PnkStore.KIT_CHANGED : BuiltWith.warning(r);
+                String label = BuiltWith.label(r), warning = BuiltWith.warning(r), note = BuiltWith.note(r);
+                if (kitChanged) warning = dev.peanuts.build.PnkStore.KIT_CHANGED;   // the build is of another .pnk kit: it needs a build, whatever made its shaders
                 if (warning != null) { built.setText(warning); built.setTextColor(PUi.col(a, R.color.pn_danger)); }
                 else if (label != null) built.setText(note != null ? label + ". " + note : label + ".");
                 built.setVisibility(built.getText().length() == 0 ? View.GONE : View.VISIBLE);
